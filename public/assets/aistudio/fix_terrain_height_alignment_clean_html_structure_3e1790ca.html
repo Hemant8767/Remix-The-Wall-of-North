@@ -1,0 +1,1678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Wall of North — Open World Action RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c0a09;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      touch-action: none;
+    }
+    .hud-glass {
+      background: rgba(18, 15, 13, 0.8);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    }
+    .touch-joystick-base {
+      position: fixed;
+      left: 16px;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: 112px;
+      height: 112px;
+      border-radius: 9999px;
+      background: rgba(18, 15, 13, 0.68);
+      border: 2px solid rgba(251, 191, 36, 0.5);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      touch-action: none;
+      z-index: 25;
+    }
+    .touch-joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #fcd34d, #d97706);
+      border: 2px solid rgba(255, 251, 235, 0.8);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Mobile Virtual Thumbstick (Bottom-Left) -->
+  <div id="mobile-joystick" class="touch-joystick-base sm:hidden" aria-label="Move Joystick">
+    <div id="mobile-joystick-knob" class="touch-joystick-knob"></div>
+  </div>
+
+  <!-- Mobile Quick Action Pad (Bottom-Right) -->
+  <div id="mobile-actions" class="fixed right-3 bottom-4 sm:hidden flex flex-col items-end gap-2 z-25" style="padding-bottom: env(safe-area-inset-bottom);">
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="openModal('map')" class="hud-glass w-12 h-12 rounded-2xl text-emerald-300 font-bold text-xs flex flex-col items-center justify-center active:scale-95">
+        <span>🗺️</span>
+        <span class="text-[9px]">Map</span>
+      </button>
+      <button type="button" onclick="toggleHorse()" class="hud-glass w-12 h-12 rounded-2xl text-amber-300 font-bold text-xs flex flex-col items-center justify-center active:scale-95">
+        <span>🐎</span>
+        <span class="text-[9px]">Horse</span>
+      </button>
+      <button type="button" onclick="triggerInteract()" class="hud-glass px-3.5 h-12 rounded-2xl text-sky-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 border-sky-400/50">
+        <span>💬</span>
+        <span>Talk / Act</span>
+      </button>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="useTonic()" class="hud-glass w-12 h-12 rounded-2xl text-rose-300 font-bold text-xs flex flex-col items-center justify-center active:scale-95">
+        <span>🧪</span>
+        <span class="text-[9px]">Tonic</span>
+      </button>
+      <button type="button" onclick="triggerAttack()" class="px-5 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-red-700 text-white font-extrabold text-xs tracking-wide shadow-lg active:scale-95 border border-amber-300/40">
+        ⚔️ STRIKE
+      </button>
+    </div>
+  </div>
+
+  <!-- HUD Overlay -->
+  <div id="hud-root" class="fixed inset-0 pointer-events-none flex flex-col justify-between p-2 sm:p-4 z-10">
+    <!-- Top Row -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Hero & Vitals -->
+      <div class="hud-glass rounded-2xl p-2 sm:p-3 w-48 sm:w-72 pointer-events-auto">
+        <div class="flex items-center justify-between gap-1.5 mb-1.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="hero-badge" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate">Moksh</span>
+            <span id="act-badge" class="text-[10px] text-stone-400 font-medium hidden sm:inline">Act I • Harsania</span>
+          </div>
+          <button type="button" onclick="switchHero()" class="px-2 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 text-[10px] sm:text-[11px] font-semibold border border-amber-500/40 transition cursor-pointer shrink-0">
+            ⇄ Hero
+          </button>
+        </div>
+
+        <div class="space-y-1 text-[10px] sm:text-[11px]">
+          <div>
+            <div class="flex justify-between text-stone-300 mb-0.5"><span>HP</span><span id="hp-val">100/100</span></div>
+            <div class="h-1.5 bg-stone-800 rounded-full overflow-hidden"><div id="hp-bar" class="h-full bg-emerald-500 transition-all duration-200" style="width:100%"></div></div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <div class="flex justify-between text-amber-300/90 text-[10px] mb-0.5"><span>Honor</span><span id="honor-val">55</span></div>
+              <div class="h-1.5 bg-stone-800 rounded-full overflow-hidden"><div id="honor-bar" class="h-full bg-amber-400 transition-all duration-200" style="width:55%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-rose-300/90 text-[10px] mb-0.5"><span>Trauma</span><span id="trauma-val">15</span></div>
+              <div class="h-1.5 bg-stone-800 rounded-full overflow-hidden"><div id="trauma-bar" class="h-full bg-rose-500 transition-all duration-200" style="width:15%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-1.5 pt-1.5 border-t border-stone-800 flex items-center justify-between text-[10px] text-stone-300">
+          <span>🪙 <b id="coin-val" class="text-amber-300">30</b></span>
+          <span>🧪 <b id="tonic-val" class="text-emerald-300">2</b></span>
+          <span>🍬 <b id="candy-val" class="text-pink-300">2</b></span>
+          <button id="horse-btn" type="button" onclick="toggleHorse()" class="hidden px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-amber-500/30 text-[10px] font-semibold cursor-pointer">
+            🐎 [H] Mount
+          </button>
+        </div>
+      </div>
+
+      <!-- Center Zone & Quest Banner -->
+      <div class="flex flex-col items-center gap-1.5 max-w-[155px] sm:max-w-md text-center">
+        <div id="zone-pill" class="hud-glass px-2.5 sm:px-3.5 py-1 rounded-full text-[10px] sm:text-xs font-semibold text-amber-200 tracking-wide truncate max-w-full">
+          <span id="zone-label">📍 Harsania Village</span>
+        </div>
+        <div id="quest-pill" onclick="openModal('quests')" class="hud-glass px-2.5 sm:px-3.5 py-1.5 rounded-2xl text-[10px] sm:text-[11px] text-stone-200 pointer-events-auto cursor-pointer hover:border-amber-400/60 transition hidden sm:block">
+          <span class="text-amber-400 font-bold">QUEST:</span> <span id="quest-summary">Explore Harsania &amp; Herd Sheep</span>
+        </div>
+      </div>
+
+      <!-- Right Controls & Minimap -->
+      <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+        <div class="flex flex-wrap justify-end gap-1">
+          <button type="button" onclick="cycleAtmosphere()" class="hud-glass px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[10px] sm:text-[11px] font-semibold text-amber-200 hover:bg-stone-800 transition cursor-pointer">
+            <span id="atmo-label">☀️ Day</span>
+          </button>
+          <button type="button" onclick="openModal('quests')" class="hud-glass px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[10px] sm:text-[11px] font-semibold text-stone-200 hover:bg-stone-800 transition cursor-pointer">
+            📜 <span class="hidden sm:inline">Quests</span>
+          </button>
+          <button type="button" onclick="openModal('ai')" class="hud-glass px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[10px] sm:text-[11px] font-semibold text-sky-300 hover:bg-stone-800 transition cursor-pointer">
+            🧠 <span class="hidden sm:inline">AI Brains</span>
+          </button>
+          <button type="button" onclick="openModal('map')" class="hud-glass px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[10px] sm:text-[11px] font-semibold text-emerald-300 hover:bg-stone-800 transition cursor-pointer">
+            🗺️ <span class="hidden sm:inline">Map (M)</span>
+          </button>
+        </div>
+
+        <div onclick="openModal('map')" title="Click or press M to open World Map" class="hud-glass p-1.5 rounded-2xl hidden lg:flex flex-col items-center cursor-pointer hover:border-emerald-400/60 transition">
+          <canvas id="minimap" width="108" height="108" class="rounded-xl bg-stone-950/90"></canvas>
+          <span id="minimap-hint" class="text-[9px] text-emerald-300/90 mt-1">Click / [M] World Map</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Toast & Desktop Prompt -->
+    <div class="flex flex-col items-center gap-2 mb-1">
+      <div id="interact-prompt" class="hidden hud-glass px-3.5 py-1.5 rounded-full text-xs font-semibold text-amber-200 border-amber-400/60"></div>
+      <div id="toast-banner" class="hidden hud-glass px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium text-amber-100 max-w-md text-center"></div>
+      <div class="hud-glass px-3 py-1 rounded-full text-[10px] text-stone-400 hidden sm:block">
+        WASD / Arrows: Move • Drag Mouse: Orbit Camera • E: Interact • Space / Click: Strike • H: Horse • Q: Tonic • M: Map
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialogue & Autonomous AI Modal -->
+  <div id="dialogue-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 p-3">
+    <div class="hud-glass rounded-3xl max-w-lg w-full p-4 sm:p-5 text-stone-100 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-stone-800 pb-3 mb-3">
+        <div>
+          <h2 id="dlg-name" class="text-base sm:text-lg font-bold text-amber-300">Character</h2>
+          <p id="dlg-role" class="text-xs text-stone-400">Role</p>
+        </div>
+        <button type="button" onclick="closeDialogue()" class="px-2.5 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs cursor-pointer">✕ Close</button>
+      </div>
+
+      <div id="dlg-brain-bar" class="mb-3 p-2.5 rounded-2xl bg-sky-950/40 border border-sky-500/25 text-[11px] text-sky-200">
+        <div class="font-bold uppercase tracking-wider text-[10px] text-sky-400 mb-0.5">🧠 Autonomous AI Mind-State</div>
+        <div id="dlg-mind-text">Evaluating world state...</div>
+      </div>
+
+      <p id="dlg-speech" class="text-sm text-stone-100 leading-relaxed mb-4 bg-stone-900/70 p-3 rounded-2xl border border-stone-800">...</p>
+
+      <div id="dlg-stances" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+        <button type="button" onclick="sendStance('Greet')" class="px-2.5 py-2 rounded-xl bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-500/40 text-emerald-200 text-xs font-semibold cursor-pointer">👋 Greet</button>
+        <button type="button" onclick="sendStance('Question')" class="px-2.5 py-2 rounded-xl bg-sky-900/50 hover:bg-sky-800/60 border border-sky-500/40 text-sky-200 text-xs font-semibold cursor-pointer">❓ Question</button>
+        <button type="button" onclick="sendStance('Bluff')" class="px-2.5 py-2 rounded-xl bg-amber-900/50 hover:bg-amber-800/60 border border-amber-500/40 text-amber-200 text-xs font-semibold cursor-pointer">🎭 Bluff</button>
+        <button type="button" onclick="sendStance('Antagonize')" class="px-2.5 py-2 rounded-xl bg-rose-900/50 hover:bg-rose-800/60 border border-rose-500/40 text-rose-200 text-xs font-semibold cursor-pointer">⚡ Antagonize</button>
+      </div>
+
+      <div id="dlg-extra-actions" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Info / Map / Quests / AI Brains Modal -->
+  <div id="info-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 p-3">
+    <div class="hud-glass rounded-3xl max-w-2xl w-full p-4 sm:p-5 text-stone-100 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-stone-800 pb-3 mb-3">
+        <h2 id="info-title" class="text-base sm:text-lg font-bold text-amber-300">World Map</h2>
+        <button type="button" onclick="closeInfoModal()" class="px-2.5 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs cursor-pointer">✕ Close</button>
+      </div>
+      <div id="info-body" class="space-y-3 text-xs sm:text-sm text-stone-200"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL ERROR & STATE SETUP
+    // =========================================================================
+    function showToast(msg, duration = 3000) {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), duration);
+    }
+
+    window.addEventListener('error', (ev) => {
+      console.error('Runtime error:', ev.message || ev.error);
+      showToast('⚠️ ' + (ev.message || 'An unexpected issue occurred'), 4000);
+    });
+
+    window.addEventListener('unhandledrejection', (ev) => {
+      console.error('Unhandled promise rejection:', ev.reason);
+      showToast('⚠️ ' + (ev.reason?.message || 'Async error occurred'), 4000);
+    });
+
+    const CHUNK_SIZE = 72;
+    const ACTIVE_RADIUS = 1; // 3x3 active chunks around player chunk
+
+    const LANDMARKS = [
+      { id: 'harsania', name: 'Harsania Village & Farms', x: 0, z: 0, desc: 'Home of Moksh, Cherry, Mother Helga, Uncle Den, wheat/pumpkin farms, and village workers.' },
+      { id: 'pasture', name: 'Northern Highland Pasture', x: 0, z: -78, desc: 'Lush mountain grass, grazing sheep & cows, berry bushes, and highland trails.' },
+      { id: 'sovyong', name: 'Sovyong Ambush Pass', x: 84, z: -56, desc: 'Wrecked merchant carriage, fallen coachman, shadow bandits, and Gama’s trauma trigger.' },
+      { id: 'catacombs', name: 'Iron Hand Catacombs', x: -84, z: 68, desc: 'Subterranean stone ruins east/west border trail where Iron Hand raiders hoard contraband.' }
+    ];
+
+    const state = {
+      hero: 'moksh', // 'moksh' | 'gama'
+      mounted: false,
+      hp: 100,
+      maxHp: 100,
+      honor: 55,
+      trauma: 15,
+      coins: 30,
+      tonics: 2,
+      candies: 2,
+      berries: 0,
+      wheatHarvested: 0,
+      banditsDefeated: 0,
+      carriageInspected: false,
+      girlFound: false,
+      atmoIndex: 0,
+      discoveredChunks: new Set(['0,0']),
+      chunkSimData: new Map(), // chunkKey -> { lastVisit, catchupCount }
+      quests: [
+        { id: 'q1', title: 'Highland Shepherd & Forager', desc: 'Gather 2 berries near the northern pasture or talk with Uncle Den & Mother Helga.', done: false },
+        { id: 'q2', title: 'Village Trades & Farms', desc: 'Visit Harsania’s farms/workers or buy Honey Candy for Cherry.', done: false },
+        { id: 'q3', title: 'Sovyong Ambush & The Girl in the Carriage', desc: 'Switch to Great Gama (⇄ Hero), defeat Iron Hand bandits at Sovyong Pass, and inspect the broken carriage.', done: false }
+      ]
+    };
+
+    const ATMO_PRESETS = [
+      { name: '☀️ Day', sky: 0x7dd3fc, fog: 0xbae6fd, fogNear: 65, fogFar: 240, sunColor: 0xfffbeb, sunIntensity: 1.65, hemiSky: 0xbae6fd, hemiGround: 0x4d7c0f, hemiIntensity: 1.0 },
+      { name: '🌅 Dusk', sky: 0xfb923c, fog: 0xfdba74, fogNear: 55, fogFar: 215, sunColor: 0xffedd5, sunIntensity: 1.4, hemiSky: 0xfed7aa, hemiGround: 0x365314, hemiIntensity: 0.85 },
+      { name: '🌙 Night', sky: 0x0f172a, fog: 0x1e293b, fogNear: 48, fogFar: 185, sunColor: 0x93c5fd, sunIntensity: 0.75, hemiSky: 0x334155, hemiGround: 0x1a2e05, hemiIntensity: 0.65 }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, LIGHTING & TERRAIN NOISE
+    // =========================================================================
+    if (typeof THREE === 'undefined') {
+      showToast('⚠️ Three.js library failed to load. Check internet connection or CDN.', 8000);
+      throw new Error('THREE is not defined');
+    }
+
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 640;
+    const canvas = document.getElementById('game-canvas');
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice, powerPreference: 'high-performance' });
+    } catch (e) {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.25 : 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = !isMobileDevice;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+
+    const scene = new THREE.Scene();
+    const worldGroup = new THREE.Group();
+    const chunksGroup = new THREE.Group();
+    const entitiesGroup = new THREE.Group();
+    worldGroup.add(chunksGroup, entitiesGroup);
+    scene.add(worldGroup);
+
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 340);
+
+    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x4d7c0f, 1.0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
+    sunLight.position.set(45, 70, 35);
+    if (!isMobileDevice) {
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 220;
+      const d = 75;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+    }
+    scene.add(sunLight);
+
+    function applyAtmosphere(idx) {
+      const p = ATMO_PRESETS[idx % ATMO_PRESETS.length];
+      scene.background = new THREE.Color(p.sky);
+      scene.fog = new THREE.Fog(p.fog, p.fogNear, p.fogFar);
+      sunLight.color.setHex(p.sunColor);
+      sunLight.intensity = p.sunIntensity;
+      hemiLight.color.setHex(p.hemiSky);
+      hemiLight.groundColor.setHex(p.hemiGround);
+      hemiLight.intensity = p.hemiIntensity;
+      const lbl = document.getElementById('atmo-label');
+      if (lbl) lbl.textContent = p.name;
+    }
+    applyAtmosphere(0);
+
+    function cycleAtmosphere() {
+      state.atmoIndex = (state.atmoIndex + 1) % ATMO_PRESETS.length;
+      applyAtmosphere(state.atmoIndex);
+      showToast('Atmosphere: ' + ATMO_PRESETS[state.atmoIndex].name);
+    }
+
+    function getTerrainHeight(x, z) {
+      const distVillage = Math.hypot(x, z);
+      const villageFlatten = Math.min(1, Math.max(0, (distVillage - 22) / 32));
+      const h1 = Math.sin(x * 0.045) * Math.cos(z * 0.045) * 2.6;
+      const h2 = Math.sin((x + z) * 0.022) * 1.9;
+      const ridge = distVillage > 50 ? Math.max(0, (distVillage - 50) * 0.035) : 0;
+      return (h1 + h2 + ridge) * villageFlatten;
+    }
+
+    // Samples terrain height across a small footprint around (x, z) so characters never clip under sloped triangles
+    function sampleGroundY(x, z, clearance = 0.22) {
+      const r = 0.45;
+      const hCenter = getTerrainHeight(x, z);
+      const hMax = Math.max(
+        hCenter,
+        getTerrainHeight(x + r, z),
+        getTerrainHeight(x - r, z),
+        getTerrainHeight(x, z + r),
+        getTerrainHeight(x, z - r)
+      );
+      return hMax + clearance;
+    }
+
+    // =========================================================================
+    // 3. CHARACTER, HORSE, ANIMAL & LANDMARK RIGS
+    // =========================================================================
+    function createHumanoidRig({
+      shirtColor = 0xd97706,
+      pantsColor = 0x334155,
+      skinColor = 0xf1c27d,
+      hairColor = 0x291d14,
+      scale = 1,
+      hasCape = false,
+      hasSword = false,
+      hasStaff = false,
+      markerColor = null
+    }) {
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const bodyGroup = new THREE.Group();
+      bodyGroup.position.y = 0.92;
+      root.add(bodyGroup);
+
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.76, 0.36),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 })
+      );
+      torso.castShadow = !isMobileDevice;
+      bodyGroup.add(torso);
+
+      if (hasCape) {
+        const cape = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.82, 0.1),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 })
+        );
+        cape.position.set(0, -0.04, -0.22);
+        cape.rotation.x = 0.14;
+        bodyGroup.add(cape);
+      }
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.46, 0.46),
+        new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.68 })
+      );
+      head.position.y = 0.64;
+      head.castShadow = !isMobileDevice;
+      bodyGroup.add(head);
+
+      const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.2, 0.5),
+        new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85 })
+      );
+      hair.position.set(0, 0.84, -0.02);
+      bodyGroup.add(hair);
+
+      const legMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.26), legMat);
+      leftLeg.position.set(-0.16, 0.34, 0);
+      root.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.26), legMat);
+      rightLeg.position.set(0.16, 0.34, 0);
+      root.add(rightLeg);
+
+      const armMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.22), armMat);
+      leftArm.position.set(-0.42, 1.14, 0);
+      root.add(leftArm);
+
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.42, 1.26, 0);
+      root.add(rightArmPivot);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.22), armMat);
+      rightArm.position.y = -0.24;
+      rightArmPivot.add(rightArm);
+
+      let weaponGroup = null;
+      if (hasSword) {
+        weaponGroup = new THREE.Group();
+        weaponGroup.position.set(0, -0.48, 0.25);
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, 0.14, 1.25),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.75, roughness: 0.25 })
+        );
+        blade.position.z = 0.48;
+        weaponGroup.add(blade);
+        rightArmPivot.add(weaponGroup);
+      } else if (hasStaff) {
+        weaponGroup = new THREE.Group();
+        weaponGroup.position.set(0, -0.45, 0.18);
+        const staff = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.05, 1.75, 8),
+          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
+        );
+        staff.rotation.x = Math.PI / 2;
+        staff.position.z = 0.35;
+        weaponGroup.add(staff);
+        rightArmPivot.add(weaponGroup);
+      }
+
+      // Ground ring + overhead beacon so the player character is unmistakably visible
+      if (markerColor !== null) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.68, 0.86, 24),
+          new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.08;
+        root.add(ring);
+
+        const beacon = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.22, 0),
+          new THREE.MeshBasicMaterial({ color: markerColor })
+        );
+        beacon.position.y = 2.45;
+        root.add(beacon);
+      }
+
+      return { root, bodyGroup, leftLeg, rightLeg, leftArm, rightArmPivot, weaponGroup };
+    }
+
+    function createHorseRig() {
+      const group = new THREE.Group();
+      const coat = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.78 });
+      const maneMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.84, 1.9), coat);
+      body.position.set(0, 1.26, 0);
+      body.castShadow = !isMobileDevice;
+      group.add(body);
+
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.78, 0.58), coat);
+      neck.position.set(0, 1.66, 0.8);
+      neck.rotation.x = 0.45;
+      group.add(neck);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.46, 0.8), coat);
+      head.position.set(0, 1.98, 1.14);
+      head.rotation.x = 0.25;
+      group.add(head);
+
+      const mane = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.46), maneMat);
+      mane.position.set(0, 1.78, 0.68);
+      group.add(mane);
+
+      const saddle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.24, 0.68),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 })
+      );
+      saddle.position.set(0, 1.7, -0.05);
+      group.add(saddle);
+
+      const legs = [];
+      const legCoords = [
+        [-0.28, -0.68],
+        [0.28, -0.68],
+        [-0.28, 0.68],
+        [0.28, 0.68]
+      ];
+      legCoords.forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 0.22), coat);
+        leg.position.set(lx, 0.46, lz);
+        group.add(leg);
+        legs.push(leg);
+      });
+
+      return { group, legs };
+    }
+
+    function createAnimalRig(kind) {
+      const group = new THREE.Group();
+      if (kind === 'sheep') {
+        const wool = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 0.65, 1.0),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92 })
+        );
+        wool.position.y = 0.68;
+        group.add(wool);
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.34, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+        );
+        head.position.set(0, 0.78, 0.62);
+        group.add(head);
+      } else if (kind === 'cow') {
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(1.0, 0.95, 1.65),
+          new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.8 })
+        );
+        body.position.y = 0.95;
+        group.add(body);
+        const patch = new THREE.Mesh(
+          new THREE.BoxGeometry(1.03, 0.55, 0.75),
+          new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.85 })
+        );
+        patch.position.set(0.01, 1.05, -0.1);
+        group.add(patch);
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.52, 0.52, 0.58),
+          new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.8 })
+        );
+        head.position.set(0, 1.15, 0.98);
+        group.add(head);
+      } else if (kind === 'dog') {
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.44, 0.78),
+          new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 })
+        );
+        body.position.y = 0.48;
+        group.add(body);
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.34, 0.34, 0.38),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 })
+        );
+        head.position.set(0, 0.68, 0.46);
+        group.add(head);
+        const collar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.37, 0.1, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+        );
+        collar.position.set(0, 0.58, 0.26);
+        group.add(collar);
+      } else {
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.26, 0.28, 0.54),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.75 })
+        );
+        body.position.y = 0.3;
+        group.add(body);
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.24, 0.25),
+          new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.75 })
+        );
+        head.position.set(0, 0.48, 0.3);
+        group.add(head);
+      }
+      return group;
+    }
+
+    // Player & Warhorse Entities
+    const mokshRig = createHumanoidRig({
+      shirtColor: 0x16a34a,
+      pantsColor: 0x44403c,
+      skinColor: 0xf1c27d,
+      hasStaff: true,
+      scale: 1.05,
+      markerColor: 0xfbbf24
+    });
+    const gamaRig = createHumanoidRig({
+      shirtColor: 0x1e293b,
+      pantsColor: 0x0f172a,
+      skinColor: 0xe0ac69,
+      hasCape: true,
+      hasSword: true,
+      scale: 1.18,
+      markerColor: 0xf87171
+    });
+    gamaRig.root.visible = false;
+    mokshRig.root.visible = true;
+    entitiesGroup.add(mokshRig.root, gamaRig.root);
+
+    const horseRig = createHorseRig();
+    horseRig.group.position.set(5, sampleGroundY(5, 6, 0.12), 6);
+    entitiesGroup.add(horseRig.group);
+
+    const player = {
+      x: 0,
+      z: 8,
+      yaw: 0,
+      animTime: 0,
+      attackTimer: 0
+    };
+
+    const horseEntity = {
+      x: 5,
+      z: 6,
+      yaw: 0.6,
+      whistlingToPlayer: false
+    };
+
+    // Snap initial rigs onto ground immediately before first render
+    const startY = sampleGroundY(player.x, player.z, 0.14);
+    mokshRig.root.position.set(player.x, startY, player.z);
+    gamaRig.root.position.set(player.x, startY, player.z);
+
+    // =========================================================================
+    // 4. LIVING NPCS WITH AUTONOMOUS AI BRAINS & MINECRAFT VILLAGE JOBS
+    // =========================================================================
+    const npcs = [
+      {
+        id: 'cherry',
+        name: 'Cherry',
+        role: 'Moksh’s Younger Sister',
+        job: 'Foraging & Roaming',
+        x: 6,
+        z: 10,
+        homeX: 6,
+        homeZ: 10,
+        yaw: 0,
+        trust: 75,
+        fear: 10,
+        goal: 'Looking for wild berries and sweet candy without Father finding out.',
+        rig: createHumanoidRig({ shirtColor: 0xe11d48, pantsColor: 0x78350f, skinColor: 0xf1c27d, scale: 0.86 })
+      },
+      {
+        id: 'den',
+        name: 'Uncle Den',
+        role: 'Village Elder & Rumor Keeper',
+        job: 'Patrolling Town Square',
+        x: -9,
+        z: -4,
+        homeX: -9,
+        homeZ: -4,
+        yaw: 0.8,
+        trust: 65,
+        fear: 35,
+        goal: 'Warn villagers about the "Iron Hand" bandits wiping out western Barmia.',
+        rig: createHumanoidRig({ shirtColor: 0x92400e, pantsColor: 0x292524, skinColor: 0xd9a066, hairColor: 0xd6d3d1, scale: 1.02 })
+      },
+      {
+        id: 'helga',
+        name: 'Mother Helga',
+        role: 'Strict Guardian of Moksh & Cherry',
+        job: 'Guarding Homestead',
+        x: -14,
+        z: 14,
+        homeX: -14,
+        homeZ: 14,
+        yaw: 2.2,
+        trust: 60,
+        fear: 45,
+        goal: 'Keep Moksh and Cherry safe behind strong walls in a ruthless world.',
+        rig: createHumanoidRig({ shirtColor: 0x4338ca, pantsColor: 0x1e1b4b, skinColor: 0xedc498, hairColor: 0x451a03, scale: 1.0 })
+      },
+      {
+        id: 'garon',
+        name: 'Farmer Garon',
+        role: 'Harsania Crop Farmer',
+        job: 'Tending Wheat & Pumpkins',
+        x: 16,
+        z: 12,
+        homeX: 16,
+        homeZ: 12,
+        yaw: 0,
+        trust: 55,
+        fear: 15,
+        goal: 'Harvest golden wheat and pumpkins to keep Harsania fed.',
+        rig: createHumanoidRig({ shirtColor: 0x65a30d, pantsColor: 0x713f12, skinColor: 0xe0ac69, scale: 1.02 })
+      },
+      {
+        id: 'torin',
+        name: 'Blacksmith Torin',
+        role: 'Forge Master',
+        job: 'Hammering Steel Blades',
+        x: 15,
+        z: -10,
+        homeX: 15,
+        homeZ: -10,
+        yaw: -1.1,
+        trust: 60,
+        fear: 10,
+        goal: 'Temper steel for Great Gama’s northern border watch.',
+        rig: createHumanoidRig({ shirtColor: 0xb91c1c, pantsColor: 0x1c1917, skinColor: 0xd9a066, hairColor: 0x1c1917, scale: 1.08 })
+      }
+    ];
+
+    npcs.forEach(n => {
+      n.rig.root.position.set(n.x, sampleGroundY(n.x, n.z, 0.14), n.z);
+      entitiesGroup.add(n.rig.root);
+    });
+
+    // World Objects: Berry Bushes, Wrecked Carriage & Bandits
+    const berries = [];
+    const berryPositions = [
+      [-8, -72], [9, -84], [18, -68], [-16, -88], [0, -96]
+    ];
+    berryPositions.forEach(([bx, bz], idx) => {
+      const bush = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+      );
+      const berryDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.4 })
+      );
+      berryDot.position.set(0.35, 0.35, 0.35);
+      bush.add(berryDot);
+      bush.position.set(bx, sampleGroundY(bx, bz, 0.72), bz);
+      entitiesGroup.add(bush);
+      berries.push({ id: idx, mesh: bush, dot: berryDot, x: bx, z: bz, available: true, respawnTimer: 0 });
+    });
+
+    // Wrecked Carriage at Sovyong Pass (84, -56)
+    const carriageGroup = new THREE.Group();
+    const cx = 84, cz = -56;
+    const wagonBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.5, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+    );
+    wagonBody.position.y = 1.1;
+    wagonBody.rotation.z = 0.24;
+    carriageGroup.add(wagonBody);
+    const wheelGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.16, 12);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheel = new THREE.Mesh(wheelGeo, new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9 }));
+    wheel.position.set(1.3, 0.75, 1.1);
+    carriageGroup.add(wheel);
+    carriageGroup.position.set(cx, sampleGroundY(cx, cz, 0.12), cz);
+    entitiesGroup.add(carriageGroup);
+
+    // Shadow Bandits near Sovyong Pass
+    const bandits = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const bx = cx + Math.cos(angle) * 11;
+      const bz = cz + Math.sin(angle) * 11;
+      const rig = createHumanoidRig({ shirtColor: 0x111827, pantsColor: 0x090d16, skinColor: 0x9ca3af, hasSword: true, scale: 1.02 });
+      rig.root.position.set(bx, sampleGroundY(bx, bz, 0.14), bz);
+      entitiesGroup.add(rig.root);
+      bandits.push({
+        id: i,
+        name: 'Shadow Bandit',
+        x: bx,
+        z: bz,
+        homeX: bx,
+        homeZ: bz,
+        hp: 45,
+        alive: true,
+        hitFlash: 0,
+        attackCd: 0,
+        rig
+      });
+    }
+
+    // =========================================================================
+    // 5. MINECRAFT-STYLE INFINITE CHUNK STREAMING & CATCH-UP SIMULATION
+    // =========================================================================
+    const loadedChunks = new Map();
+
+    // Matches world-space PlaneGeometry vertex coordinates (each chunk spans [center - half, center + half])
+    function getChunkCoords(x, z) {
+      return {
+        cx: Math.round(x / CHUNK_SIZE),
+        cz: Math.round(z / CHUNK_SIZE)
+      };
+    }
+
+    function buildChunkMesh(cx, cz) {
+      const group = new THREE.Group();
+      const centerX = cx * CHUNK_SIZE;
+      const centerZ = cz * CHUNK_SIZE;
+
+      const segs = isMobileDevice ? 24 : 36;
+      const geo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, segs, segs);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const wx = pos.getX(i) + centerX;
+        const wz = pos.getZ(i) + centerZ;
+        pos.setY(i, getTerrainHeight(wx, wz));
+      }
+      geo.computeVertexNormals();
+
+      const isVillageChunk = (cx === 0 && cz === 0);
+      const groundMat = new THREE.MeshStandardMaterial({
+        color: isVillageChunk ? 0x4d7c0f : 0x3f6212,
+        roughness: 0.92,
+        metalness: 0.04
+      });
+      const ground = new THREE.Mesh(geo, groundMat);
+      ground.position.set(centerX, 0, centerZ);
+      ground.receiveShadow = !isMobileDevice;
+      group.add(ground);
+
+      let seed = (cx * 73856093) ^ (cz * 19349663) ^ 1337;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const treeCount = isVillageChunk ? 4 : (isMobileDevice ? 5 : 8);
+      for (let t = 0; t < treeCount; t++) {
+        const tx = centerX + (rand() - 0.5) * (CHUNK_SIZE - 12);
+        const tz = centerZ + (rand() - 0.5) * (CHUNK_SIZE - 12);
+        if (Math.hypot(tx, tz) < 16) continue;
+        const ty = sampleGroundY(tx, tz, 0.05);
+
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.25, 0.38, 2.2, 6),
+          new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 })
+        );
+        trunk.position.y = 1.1;
+        tree.add(trunk);
+
+        const foliage = new THREE.Mesh(
+          new THREE.ConeGeometry(1.75, 3.6, 7),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+        );
+        foliage.position.y = 3.5;
+        tree.add(foliage);
+
+        tree.position.set(tx, ty, tz);
+        group.add(tree);
+      }
+
+      if (isVillageChunk) {
+        const houseCoords = [[-16, 16], [16, -12], [-14, -12]];
+        houseCoords.forEach(([hx, hz], idx) => {
+          const hy = sampleGroundY(hx, hz, 0.05);
+          const house = new THREE.Group();
+          const walls = new THREE.Mesh(
+            new THREE.BoxGeometry(5.2, 3.2, 4.6),
+            new THREE.MeshStandardMaterial({ color: idx === 1 ? 0x57534e : 0xd6d3d1, roughness: 0.85 })
+          );
+          walls.position.y = 1.6;
+          house.add(walls);
+
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(4.1, 2.2, 4),
+            new THREE.MeshStandardMaterial({ color: idx === 1 ? 0x991b1b : 0x7c2d12, roughness: 0.8 })
+          );
+          roof.position.y = 4.2;
+          roof.rotation.y = Math.PI / 4;
+          house.add(roof);
+
+          house.position.set(hx, hy, hz);
+          group.add(house);
+        });
+
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 5; c++) {
+            const fx = 12 + c * 1.6;
+            const fz = 9 + r * 1.8;
+            const fy = sampleGroundY(fx, fz, 0.05);
+
+            const soil = new THREE.Mesh(
+              new THREE.BoxGeometry(1.35, 0.16, 1.5),
+              new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.95 })
+            );
+            soil.position.set(fx, fy + 0.08, fz);
+            group.add(soil);
+
+            const isPumpkin = (r === 3);
+            const crop = new THREE.Mesh(
+              isPumpkin ? new THREE.BoxGeometry(0.65, 0.55, 0.65) : new THREE.ConeGeometry(0.32, 1.05, 5),
+              new THREE.MeshStandardMaterial({ color: isPumpkin ? 0xea580c : 0xeab308, roughness: 0.8 })
+            );
+            crop.position.set(fx, fy + (isPumpkin ? 0.42 : 0.65), fz);
+            group.add(crop);
+          }
+        }
+
+        const animals = [
+          { kind: 'sheep', x: -4, z: -16 },
+          { kind: 'sheep', x: -1, z: -18 },
+          { kind: 'cow', x: 21, z: 15 },
+          { kind: 'dog', x: 5, z: 4 },
+          { kind: 'cat', x: 11, z: -8 }
+        ];
+        animals.forEach(a => {
+          const rig = createAnimalRig(a.kind);
+          rig.position.set(a.x, sampleGroundY(a.x, a.z, 0.12), a.z);
+          group.add(rig);
+        });
+      }
+
+      return group;
+    }
+
+    function updateChunkStreaming(nowSec) {
+      const { cx, cz } = getChunkCoords(player.x, player.z);
+      const neededKeys = new Set();
+
+      for (let dx = -ACTIVE_RADIUS; dx <= ACTIVE_RADIUS; dx++) {
+        for (let dz = -ACTIVE_RADIUS; dz <= ACTIVE_RADIUS; dz++) {
+          const ncx = cx + dx;
+          const ncz = cz + dz;
+          const key = `${ncx},${ncz}`;
+          neededKeys.add(key);
+          state.discoveredChunks.add(key);
+
+          if (!loadedChunks.has(key)) {
+            const prev = state.chunkSimData.get(key);
+            if (prev && nowSec - prev.lastVisit > 2) {
+              const elapsed = Math.floor(nowSec - prev.lastVisit);
+              prev.catchupCount += 1;
+              if (key === '0,0') {
+                const bonusCoins = Math.min(12, Math.floor(elapsed / 3) * 2 + 2);
+                state.coins += bonusCoins;
+                state.wheatHarvested += 2;
+                showToast(`🌾 Catch-Up Sim: Harsania farms harvested wheat while away (+${bonusCoins} coins)`);
+              }
+            }
+            state.chunkSimData.set(key, { lastVisit: nowSec, catchupCount: prev ? prev.catchupCount : 0 });
+
+            const chunkMesh = buildChunkMesh(ncx, ncz);
+            chunksGroup.add(chunkMesh);
+            loadedChunks.set(key, chunkMesh);
+          } else {
+            const rec = state.chunkSimData.get(key);
+            if (rec) rec.lastVisit = nowSec;
+          }
+        }
+      }
+
+      for (const [key, mesh] of loadedChunks.entries()) {
+        if (!neededKeys.has(key)) {
+          chunksGroup.remove(mesh);
+          loadedChunks.delete(key);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. GAMEPLAY ACTIONS, COMBAT & AUTONOMOUS AI DIALOGUE
+    // =========================================================================
+    let activeNpc = null;
+
+    function updateHud() {
+      const isGama = state.hero === 'gama';
+      const heroBadge = document.getElementById('hero-badge');
+      if (heroBadge) {
+        heroBadge.textContent = isGama ? 'Great Gama' : 'Moksh';
+        heroBadge.className = isGama
+          ? 'px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-rose-500/25 text-rose-200 border border-rose-500/40 truncate'
+          : 'px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate';
+      }
+
+      document.getElementById('hp-val').textContent = `${Math.max(0, Math.round(state.hp))}/${state.maxHp}`;
+      document.getElementById('hp-bar').style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
+      document.getElementById('honor-val').textContent = state.honor;
+      document.getElementById('honor-bar').style.width = `${state.honor}%`;
+      document.getElementById('trauma-val').textContent = state.trauma;
+      document.getElementById('trauma-bar').style.width = `${state.trauma}%`;
+      document.getElementById('coin-val').textContent = state.coins;
+      document.getElementById('tonic-val').textContent = state.tonics;
+      document.getElementById('candy-val').textContent = state.candies;
+
+      const horseBtn = document.getElementById('horse-btn');
+      if (horseBtn) {
+        if (isGama) {
+          horseBtn.classList.remove('hidden');
+          const d = Math.hypot(player.x - horseEntity.x, player.z - horseEntity.z);
+          horseBtn.textContent = state.mounted ? '🐎 [H] Dismount' : (d < 5.5 ? '🐎 [H] Mount' : '🐎 [H] Whistle');
+        } else {
+          horseBtn.classList.add('hidden');
+        }
+      }
+
+      const distSovyong = Math.hypot(player.x - cx, player.z - cz);
+      const distPasture = Math.hypot(player.x, player.z + 78);
+      const zoneLabel = document.getElementById('zone-label');
+      if (distSovyong < 28) {
+        zoneLabel.textContent = '⚔️ Sovyong Ambush Pass';
+      } else if (distPasture < 32) {
+        zoneLabel.textContent = '🌿 Northern Highland Pasture';
+      } else {
+        zoneLabel.textContent = '📍 Harsania Village';
+      }
+
+      const nextQ = state.quests.find(q => !q.done) || state.quests[state.quests.length - 1];
+      const qSum = document.getElementById('quest-summary');
+      if (qSum) qSum.textContent = nextQ.title;
+    }
+
+    function switchHero() {
+      if (state.hero === 'moksh') {
+        state.hero = 'gama';
+        mokshRig.root.visible = false;
+        gamaRig.root.visible = true;
+        showToast('⚔️ Switched to Great Gama ("Wall of North") — Press H for Warhorse');
+      } else {
+        state.hero = 'moksh';
+        state.mounted = false;
+        gamaRig.root.visible = false;
+        mokshRig.root.visible = true;
+        showToast('🌿 Switched to Moksh — Shepherd & Explorer');
+      }
+      updateHud();
+    }
+
+    function toggleHorse() {
+      if (state.hero !== 'gama') {
+        switchHero();
+      }
+      if (state.mounted) {
+        state.mounted = false;
+        horseEntity.x = player.x - Math.cos(player.yaw) * 2.2;
+        horseEntity.z = player.z + Math.sin(player.yaw) * 2.2;
+        horseEntity.yaw = player.yaw;
+        horseEntity.whistlingToPlayer = false;
+        showToast('🐎 Great Gama dismounted beside his warhorse.');
+      } else {
+        const d = Math.hypot(player.x - horseEntity.x, player.z - horseEntity.z);
+        if (d <= 5.5) {
+          state.mounted = true;
+          horseEntity.whistlingToPlayer = false;
+          showToast('🐎 Mounted Warhorse! Ride across the highlands.');
+        } else {
+          horseEntity.whistlingToPlayer = true;
+          showToast('📯 Gama whistles—your warhorse is galloping toward you!');
+        }
+      }
+      updateHud();
+    }
+
+    function useTonic() {
+      if (state.tonics <= 0) {
+        showToast('No healing tonics left!');
+        return;
+      }
+      if (state.hp >= state.maxHp) {
+        showToast('Health is already full.');
+        return;
+      }
+      state.tonics -= 1;
+      state.hp = Math.min(state.maxHp, state.hp + 40);
+      showToast('🧪 Drank Crimson Tonic (+40 HP)');
+      updateHud();
+    }
+
+    function triggerAttack() {
+      if (player.attackTimer > 0) return;
+      player.attackTimer = 0.35;
+      const dmg = state.hero === 'gama' ? (state.trauma >= 65 ? 42 : 28) : 14;
+      let hitAny = false;
+
+      bandits.forEach(b => {
+        if (!b.alive) return;
+        const dist = Math.hypot(b.x - player.x, b.z - player.z);
+        if (dist < 4.5) {
+          hitAny = true;
+          b.hp -= dmg;
+          b.hitFlash = 0.18;
+          if (state.hero === 'gama') {
+            state.trauma = Math.min(100, state.trauma + 8);
+          }
+          if (b.hp <= 0) {
+            b.alive = false;
+            b.rig.root.visible = false;
+            state.banditsDefeated += 1;
+            state.coins += 12;
+            showToast(`⚔️ Defeated Shadow Bandit! (+12 Coins)`);
+          }
+        }
+      });
+
+      if (!hitAny && state.hero === 'gama') {
+        showToast('⚔️ Great Gama swings his broadsword.');
+      } else if (!hitAny) {
+        showToast('🌿 Moksh swings his shepherd staff.');
+      }
+      updateHud();
+    }
+
+    function findNearestInteractable() {
+      for (const b of berries) {
+        if (b.available && Math.hypot(b.x - player.x, b.z - player.z) < 3.2) {
+          return { kind: 'berry', item: b, label: '[E] Gather Wild Berries' };
+        }
+      }
+      if (Math.hypot(cx - player.x, cz - player.z) < 5.5) {
+        return { kind: 'carriage', label: '[E] Inspect Wrecked Sovyong Carriage' };
+      }
+      for (const n of npcs) {
+        if (Math.hypot(n.x - player.x, n.z - player.z) < 3.8) {
+          return { kind: 'npc', npc: n, label: `[E] Talk to ${n.name}` };
+        }
+      }
+      return null;
+    }
+
+    function triggerInteract() {
+      const target = findNearestInteractable();
+      if (!target) {
+        showToast('Move closer to a character, berry bush, or the Sovyong carriage.');
+        return;
+      }
+
+      if (target.kind === 'berry') {
+        target.item.available = false;
+        target.item.respawnTimer = 25;
+        target.item.dot.visible = false;
+        state.berries += 1;
+        state.coins += 5;
+        if (state.berries >= 2) state.quests[0].done = true;
+        showToast(`🍓 Gathered Wild Berries! (${state.berries} collected, +5 Coins)`);
+        updateHud();
+      } else if (target.kind === 'carriage') {
+        state.carriageInspected = true;
+        if (state.hero === 'gama') {
+          state.trauma = Math.min(100, state.trauma + 25);
+          state.girlFound = true;
+          state.quests[2].done = true;
+          openInfoWithContent(
+            'Chapter 3 Climax — The Girl in the Broken Carriage',
+            `<p class="leading-relaxed">Standing over the overturned trade wagon and the fallen coachman, Great Gama’s childhood trauma surges—memories of fleeing while bandits slaughtered his own family ignite a blinding fury against the raiders.</p>
+             <p class="leading-relaxed mt-2">As the smoke settles over the wreckage, a faint sound comes from inside the splintered carriage: <strong class="text-amber-300">a surviving young girl</strong> huddled behind the broken crates, wide-eyed as the "Wall of North" lowers his blade.</p>`
+          );
+        } else {
+          showToast('🛒 A splintered merchant carriage carrying spices and goods. Switch to Great Gama (⇄ Hero) to confront the ambush!');
+        }
+        updateHud();
+      } else if (target.kind === 'npc') {
+        openDialogue(target.npc);
+      }
+    }
+
+    function openDialogue(npc) {
+      activeNpc = npc;
+      document.getElementById('dlg-name').textContent = npc.name;
+      document.getElementById('dlg-role').textContent = `${npc.role} • ${npc.job}`;
+      document.getElementById('dlg-mind-text').textContent =
+        `Trust: ${npc.trust}% | Fear: ${npc.fear}% | Autonomous Goal: "${npc.goal}"`;
+
+      let line = '';
+      if (npc.id === 'cherry') {
+        line = state.candies > 0
+          ? '"Brother! Did you bring sweet candy from the stall? Don’t tell Mother I slipped out!"'
+          : '"You’re so serious today! Have you seen any sweet treats in Harsania?"';
+      } else if (npc.id === 'den') {
+        line = '"Careful near the western trails and Sovyong Pass. Word is the Iron Hand bandits wiped out a whole settlement in Barmia."';
+      } else if (npc.id === 'helga') {
+        line = '"This world rewards only the strong. Stay alert, mind your duties, and never take foolish risks outside."';
+      } else if (npc.id === 'garon') {
+        line = `"The wheat and pumpkins are coming in well. Every coin keeps Harsania standing."`;
+      } else if (npc.id === 'torin') {
+        line = '"Great Gama’s steel has kept the northern border unbroken. Need a tonic or blade advice?"';
+      }
+      document.getElementById('dlg-speech').textContent = line;
+
+      const extra = document.getElementById('dlg-extra-actions');
+      extra.innerHTML = '';
+      if (npc.id === 'cherry' && state.candies > 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-3 py-1.5 rounded-xl bg-pink-600/40 hover:bg-pink-600/60 border border-pink-400/50 text-pink-200 text-xs font-semibold cursor-pointer';
+        btn.textContent = '🍬 Give Honey Candy (+Trust & Honor)';
+        btn.onclick = () => {
+          state.candies -= 1;
+          npc.trust = Math.min(100, npc.trust + 15);
+          state.honor = Math.min(100, state.honor + 5);
+          state.quests[1].done = true;
+          document.getElementById('dlg-speech').textContent = '"Yay!! Thank you! I won’t tell a soul!"';
+          updateHud();
+        };
+        extra.appendChild(btn);
+      }
+      if (npc.id === 'torin') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-3 py-1.5 rounded-xl bg-emerald-700/40 hover:bg-emerald-700/60 border border-emerald-400/50 text-emerald-200 text-xs font-semibold cursor-pointer';
+        btn.textContent = '🧪 Buy Healing Tonic (10 Coins)';
+        btn.onclick = () => {
+          if (state.coins >= 10) {
+            state.coins -= 10;
+            state.tonics += 1;
+            state.quests[1].done = true;
+            showToast('🧪 Bought Healing Tonic!');
+            updateHud();
+          } else {
+            showToast('Need 10 coins for a Healing Tonic.');
+          }
+        };
+        extra.appendChild(btn);
+      }
+
+      document.getElementById('dialogue-modal').classList.remove('hidden');
+      document.getElementById('dialogue-modal').classList.add('flex');
+    }
+
+    function sendStance(stance) {
+      if (!activeNpc) return;
+      const speechEl = document.getElementById('dlg-speech');
+      if (stance === 'Greet') {
+        activeNpc.trust = Math.min(100, activeNpc.trust + 5);
+        state.honor = Math.min(100, state.honor + 2);
+        speechEl.textContent = `${activeNpc.name} nods warmly: "Good day to you. May the northern wind stay in your favor."`;
+      } else if (stance === 'Question') {
+        speechEl.textContent = `${activeNpc.name} lowers their voice: "My priority right now is ${activeNpc.goal.toLowerCase()}"`;
+      } else if (stance === 'Bluff') {
+        speechEl.textContent = `${activeNpc.name} eyes you narrow-eyed: "You speak bold words... just make sure you can back them up."`;
+      } else if (stance === 'Antagonize') {
+        activeNpc.trust = Math.max(0, activeNpc.trust - 12);
+        activeNpc.fear = Math.min(100, activeNpc.fear + 10);
+        state.honor = Math.max(0, state.honor - 5);
+        speechEl.textContent = `${activeNpc.name} steps back sharply: "Watch your tone! We don't tolerate reckless tempers here."`;
+      }
+      document.getElementById('dlg-mind-text').textContent =
+        `Trust: ${activeNpc.trust}% | Fear: ${activeNpc.fear}% | Autonomous Goal: "${activeNpc.goal}"`;
+      updateHud();
+    }
+
+    function closeDialogue() {
+      activeNpc = null;
+      document.getElementById('dialogue-modal').classList.add('hidden');
+      document.getElementById('dialogue-modal').classList.remove('flex');
+    }
+
+    function openInfoWithContent(title, htmlBody) {
+      document.getElementById('info-title').textContent = title;
+      document.getElementById('info-body').innerHTML = htmlBody;
+      document.getElementById('info-modal').classList.remove('hidden');
+      document.getElementById('info-modal').classList.add('flex');
+    }
+
+    function fastTravelTo(x, z, label) {
+      player.x = x;
+      player.z = z;
+      state.mounted = false;
+      closeInfoModal();
+      updateChunkStreaming(performance.now() * 0.001);
+      updateHud();
+      showToast(`🧭 Fast-traveled to ${label}`);
+    }
+
+    function openModal(tab) {
+      if (tab === 'quests') {
+        const items = state.quests.map(q =>
+          `<div class="p-3 rounded-2xl bg-stone-900/80 border ${q.done ? 'border-emerald-500/40' : 'border-amber-500/30'}">
+             <div class="font-bold ${q.done ? 'text-emerald-300 line-through' : 'text-amber-300'}">${q.done ? '✓' : '•'} ${q.title}</div>
+             <div class="text-xs text-stone-300 mt-1">${q.desc}</div>
+           </div>`
+        ).join('');
+        openInfoWithContent('📜 Quests & Story Progression', items);
+      } else if (tab === 'ai') {
+        const cards = npcs.map(n =>
+          `<div class="p-3 rounded-2xl bg-stone-900/80 border border-sky-500/25">
+             <div class="flex justify-between items-center">
+               <span class="font-bold text-sky-300">${n.name}</span>
+               <span class="text-[11px] text-stone-400">Trust ${n.trust}% • Fear ${n.fear}%</span>
+             </div>
+             <div class="text-xs text-amber-200/90 mt-0.5">${n.role} — <i>${n.job}</i></div>
+             <div class="text-xs text-stone-300 mt-1">Goal: ${n.goal}</div>
+           </div>`
+        ).join('');
+        openInfoWithContent('🧠 Autonomous NPC Brains', cards);
+      } else {
+        const curChunk = getChunkCoords(player.x, player.z);
+        const lmHtml = LANDMARKS.map(lm =>
+          `<div class="p-3 rounded-2xl bg-stone-900/80 border border-emerald-500/30 flex items-center justify-between gap-3">
+             <div>
+               <div class="font-bold text-emerald-300">${lm.name}</div>
+               <div class="text-xs text-stone-300 mt-0.5">${lm.desc}</div>
+             </div>
+             <button type="button" onclick="fastTravelTo(${lm.x}, ${lm.z}, '${lm.name.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-400/50 text-emerald-200 text-xs font-semibold shrink-0 cursor-pointer">
+               Travel
+             </button>
+           </div>`
+        ).join('');
+        openInfoWithContent(
+          '🗺️ World Map & Chunk Streaming',
+          `<div class="text-xs text-stone-300 mb-2">
+             Current Position: <b>(${Math.round(player.x)}, ${Math.round(player.z)})</b> • Active Chunk: <b>(${curChunk.cx}, ${curChunk.cz})</b> • Discovered Chunks: <b>${state.discoveredChunks.size}</b>. Distant chunks freeze 3D meshes and run catch-up simulation when revisited.
+           </div>
+           <div class="space-y-2">${lmHtml}</div>`
+        );
+      }
+    }
+
+    function closeInfoModal() {
+      document.getElementById('info-modal').classList.add('hidden');
+      document.getElementById('info-modal').classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 7. INPUT HANDLING (KEYBOARD, MOUSE ORBIT & MOBILE TOUCH JOYSTICK)
+    // =========================================================================
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'e') triggerInteract();
+      else if (k === ' ') { e.preventDefault(); triggerAttack(); }
+      else if (k === 'h') toggleHorse();
+      else if (k === 'q') useTonic();
+      else if (k === 'm') openModal('map');
+      else if (k === 'escape') { closeDialogue(); closeInfoModal(); }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    let camYaw = 0;
+    let camPitch = 0.62;
+    let isDraggingMouse = false;
+    let prevMouse = { x: 0, y: 0 };
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDraggingMouse = true;
+      prevMouse = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDraggingMouse) return;
+      const dx = e.clientX - prevMouse.x;
+      const dy = e.clientY - prevMouse.y;
+      prevMouse = { x: e.clientX, y: e.clientY };
+      camYaw -= dx * 0.007;
+      camPitch = Math.max(0.24, Math.min(1.12, camPitch + dy * 0.005));
+    });
+    window.addEventListener('mouseup', () => {
+      isDraggingMouse = false;
+    });
+
+    const joystickBase = document.getElementById('mobile-joystick');
+    const joystickKnob = document.getElementById('mobile-joystick-knob');
+    let joystickTouchId = null;
+    let joystickOrigin = { x: 0, y: 0 };
+    const touchMoveVec = { x: 0, z: 0 };
+    const JOYSTICK_MAX_R = 36;
+
+    function resetJoystick() {
+      joystickTouchId = null;
+      touchMoveVec.x = 0;
+      touchMoveVec.z = 0;
+      if (joystickKnob) joystickKnob.style.transform = 'translate(0px, 0px)';
+    }
+
+    if (joystickBase && joystickKnob) {
+      joystickBase.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        if (!t) return;
+        joystickTouchId = t.identifier;
+        const rect = joystickBase.getBoundingClientRect();
+        joystickOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }, { passive: false });
+
+      joystickBase.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier !== joystickTouchId) continue;
+          let dx = t.clientX - joystickOrigin.x;
+          let dy = t.clientY - joystickOrigin.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > JOYSTICK_MAX_R) {
+            dx = (dx / dist) * JOYSTICK_MAX_R;
+            dy = (dy / dist) * JOYSTICK_MAX_R;
+          }
+          joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          touchMoveVec.x = dx / JOYSTICK_MAX_R;
+          touchMoveVec.z = dy / JOYSTICK_MAX_R;
+        }
+      }, { passive: false });
+
+      joystickBase.addEventListener('touchend', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joystickTouchId) resetJoystick();
+        }
+      });
+      joystickBase.addEventListener('touchcancel', resetJoystick);
+    }
+
+    let swipeTouchId = null;
+    let lastSwipePos = { x: 0, y: 0 };
+    canvas.addEventListener('touchstart', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joystickTouchId) continue;
+        swipeTouchId = t.identifier;
+        lastSwipePos = { x: t.clientX, y: t.clientY };
+        break;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier !== swipeTouchId) continue;
+        const dx = t.clientX - lastSwipePos.x;
+        const dy = t.clientY - lastSwipePos.y;
+        lastSwipePos = { x: t.clientX, y: t.clientY };
+        camYaw -= dx * 0.008;
+        camPitch = Math.max(0.26, Math.min(1.1, camPitch + dy * 0.005));
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === swipeTouchId) swipeTouchId = null;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const mobileNow = window.innerWidth < 640;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.25 : 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. MINIMAP RENDERER & MAIN ANIMATION LOOP
+    // =========================================================================
+    const minimapCanvas = document.getElementById('minimap');
+    const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+
+    function drawMinimap() {
+      if (!minimapCtx) return;
+      const w = minimapCanvas.width;
+      const h = minimapCanvas.height;
+      minimapCtx.clearRect(0, 0, w, h);
+      minimapCtx.fillStyle = '#090d16';
+      minimapCtx.fillRect(0, 0, w, h);
+
+      const scale = 0.36;
+      const toMap = (wx, wz) => ({
+        mx: w / 2 + wx * scale,
+        mz: h / 2 + wz * scale
+      });
+
+      LANDMARKS.forEach((lm, idx) => {
+        const p = toMap(lm.x, lm.z);
+        minimapCtx.fillStyle = idx === 2 ? '#ef4444' : '#34d399';
+        minimapCtx.beginPath();
+        minimapCtx.arc(p.mx, p.mz, 3.5, 0, Math.PI * 2);
+        minimapCtx.fill();
+      });
+
+      const pp = toMap(player.x, player.z);
+      minimapCtx.fillStyle = '#fbbf24';
+      minimapCtx.beginPath();
+      minimapCtx.arc(pp.mx, pp.mz, 4, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+
+    const clock = new THREE.Clock();
+    let hudSyncAccum = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const nowSec = clock.elapsedTime;
+
+      const rawX = ((keys['d'] || keys['arrowright']) ? 1 : 0) - ((keys['a'] || keys['arrowleft']) ? 1 : 0) + touchMoveVec.x;
+      const rawZ = ((keys['s'] || keys['arrowdown']) ? 1 : 0) - ((keys['w'] || keys['arrowup']) ? 1 : 0) + touchMoveVec.z;
+      const rawLen = Math.hypot(rawX, rawZ);
+
+      let isMoving = false;
+      if (rawLen > 0.05) {
+        const nx = rawX / rawLen;
+        const nz = rawZ / rawLen;
+        const sinY = Math.sin(camYaw);
+        const cosY = Math.cos(camYaw);
+        const worldDx = nx * cosY + nz * sinY;
+        const worldDz = -nx * sinY + nz * cosY;
+
+        const speedScale = Math.min(1, rawLen);
+        const rageBoost = (state.hero === 'gama' && state.trauma >= 65) ? 1.25 : 1.0;
+        const baseSpeed = state.hero === 'gama' ? (state.mounted ? 14.5 : 8.2) : 7.0;
+        const moveSpd = baseSpeed * rageBoost * speedScale;
+
+        player.x += worldDx * moveSpd * dt;
+        player.z += worldDz * moveSpd * dt;
+        player.yaw = Math.atan2(worldDx, worldDz);
+        isMoving = true;
+      }
+
+      if (player.attackTimer > 0) {
+        player.attackTimer = Math.max(0, player.attackTimer - dt);
+      }
+
+      updateChunkStreaming(nowSec);
+      berries.forEach(b => {
+        if (!b.available) {
+          b.respawnTimer -= dt;
+          if (b.respawnTimer <= 0) {
+            b.available = true;
+            b.dot.visible = true;
+          }
+        }
+      });
+
+      const py = sampleGroundY(player.x, player.z, 0.14);
+      player.animTime += dt * (isMoving ? 10 : 2);
+      const swing = isMoving ? Math.sin(player.animTime) * 0.55 : 0;
+      const atkSwing = player.attackTimer > 0 ? Math.sin((1 - player.attackTimer / 0.35) * Math.PI) * 1.4 : 0;
+
+      mokshRig.root.visible = (state.hero === 'moksh');
+      gamaRig.root.visible = (state.hero === 'gama');
+      const activeRig = state.hero === 'gama' ? gamaRig : mokshRig;
+
+      if (state.mounted && state.hero === 'gama') {
+        horseEntity.x = player.x;
+        horseEntity.z = player.z;
+        horseEntity.yaw = player.yaw;
+        horseRig.group.position.set(horseEntity.x, py, horseEntity.z);
+        horseRig.group.rotation.y = horseEntity.yaw;
+        horseRig.legs.forEach((lg, idx) => {
+          lg.rotation.x = isMoving ? Math.sin(player.animTime + (idx % 2 === 0 ? 0 : Math.PI)) * 0.5 : 0;
+        });
+        activeRig.root.position.set(player.x, py + 0.62, player.z);
+      } else {
+        activeRig.root.position.set(player.x, py, player.z);
+        if (horseEntity.whistlingToPlayer) {
+          const toPx = player.x - horseEntity.x;
+          const toPz = player.z - horseEntity.z;
+          const distP = Math.hypot(toPx, toPz);
+          if (distP > 2.6) {
+            horseEntity.x += (toPx / distP) * 12.5 * dt;
+            horseEntity.z += (toPz / distP) * 12.5 * dt;
+            horseEntity.yaw = Math.atan2(toPx, toPz);
+          } else {
+            horseEntity.whistlingToPlayer = false;
+            showToast('🐎 Your warhorse arrived! Press H to mount.');
+          }
+        }
+        const hy = sampleGroundY(horseEntity.x, horseEntity.z, 0.12);
+        horseRig.group.position.set(horseEntity.x, hy, horseEntity.z);
+        horseRig.group.rotation.y = horseEntity.yaw;
+      }
+
+      activeRig.root.rotation.y = player.yaw;
+      activeRig.leftLeg.rotation.x = swing;
+      activeRig.rightLeg.rotation.x = -swing;
+      activeRig.leftArm.rotation.x = -swing * 0.7;
+      activeRig.rightArmPivot.rotation.x = swing * 0.7 - atkSwing;
+
+      npcs.forEach((n, idx) => {
+        const workPhase = Math.sin(nowSec * 3.2 + idx);
+        n.rig.rightArmPivot.rotation.x = workPhase * 0.55;
+        n.rig.root.position.y = sampleGroundY(n.x, n.z, 0.14);
+      });
+
+      bandits.forEach(b => {
+        if (!b.alive) return;
+        const dPlayer = Math.hypot(player.x - b.x, player.z - b.z);
+        if (dPlayer < 16 && dPlayer > 1.8) {
+          const dx = (player.x - b.x) / dPlayer;
+          const dz = (player.z - b.z) / dPlayer;
+          b.x += dx * 4.2 * dt;
+          b.z += dz * 4.2 * dt;
+          b.rig.root.rotation.y = Math.atan2(dx, dz);
+        }
+        if (dPlayer <= 2.1 && b.attackCd <= 0) {
+          b.attackCd = 1.4;
+          if (!state.mounted) {
+            state.hp = Math.max(0, state.hp - 7);
+            if (state.hp <= 0) {
+              state.hp = state.maxHp;
+              player.x = 0;
+              player.z = 8;
+              showToast('💫 Fallen in battle—awakened at Harsania Village.');
+            }
+          }
+        }
+        if (b.attackCd > 0) b.attackCd -= dt;
+        b.rig.root.position.set(b.x, sampleGroundY(b.x, b.z, 0.14), b.z);
+      });
+
+      const promptEl = document.getElementById('interact-prompt');
+      const target = findNearestInteractable();
+      if (promptEl) {
+        if (target) {
+          promptEl.textContent = target.label;
+          promptEl.classList.remove('hidden');
+        } else {
+          promptEl.classList.add('hidden');
+        }
+      }
+
+      const camDist = state.mounted ? 11.0 : 8.5;
+      const targetLookX = player.x;
+      const targetLookY = py + 1.85;
+      const targetLookZ = player.z;
+
+      const camX = targetLookX + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      const camY = Math.max(sampleGroundY(camX, targetLookZ, 1.8), targetLookY + Math.sin(camPitch) * camDist);
+      const camZ = targetLookZ + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-10 * dt));
+      camera.lookAt(targetLookX, targetLookY, targetLookZ);
+
+      hudSyncAccum += dt;
+      if (hudSyncAccum >= 0.2) {
+        hudSyncAccum = 0;
+        updateHud();
+        drawMinimap();
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    updateChunkStreaming(0);
+    updateHud();
+    drawMinimap();
+    animate();
+  </script>
+</body>
+</html>

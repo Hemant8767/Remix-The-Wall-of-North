@@ -1,0 +1,46 @@
+name: Test & Build Game
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Type-check, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (for node:test runner)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type-check (tsc --noEmit)
+        run: bun run lint
+
+      - name: Run unit tests
+        run: npx --no-install tsx --test src/game/*.test.ts
+
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Upload built game artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wall-of-north-dist
+          path: dist/
+          retention-days: 14

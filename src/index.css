@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #0c0a09;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+}
+
+.font-display {
+  font-family: "Cinzel", Georgia, serif;
+}
+
+.font-numeric {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-hud-root {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+}
+
+@media (min-width: 640px) {
+  .safe-hud-root {
+    padding-top: max(0.85rem, env(safe-area-inset-top));
+    padding-right: max(0.95rem, env(safe-area-inset-right));
+    padding-bottom: max(0.7rem, env(safe-area-inset-bottom));
+    padding-left: max(0.95rem, env(safe-area-inset-left));
+  }
+}
+
+.hud-panel {
+  background: rgba(16, 13, 11, 0.76);
+  border: 1px solid rgba(245, 158, 11, 0.24);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.44);
+  transition: opacity 280ms ease, background-color 200ms ease, border-color 200ms ease;
+}
+
+.hud-idle-dim .hud-panel {
+  opacity: 0.78;
+}
+
+.hud-idle-dim .hud-panel:hover,
+.hud-idle-dim .hud-panel:active,
+.hud-idle-dim .hud-panel:focus-visible {
+  opacity: 1;
+}
+
+.touch-joystick-base {
+  background: rgba(16, 13, 11, 0.46);
+  border: 2px solid rgba(251, 191, 36, 0.44);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .hud-panel {
+    background: rgba(16, 13, 11, 0.84);
+  }
+  .touch-joystick-base {
+    background: rgba(16, 13, 11, 0.56);
+  }
+}
+
+.touch-joystick-base[data-sprint="true"] {
+  border-color: rgba(251, 191, 36, 0.92);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.45), 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.touch-joystick-knob {
+  background: radial-gradient(circle at 35% 35%, rgba(252, 211, 77, 0.96), rgba(217, 119, 6, 0.92));
+  border: 2px solid rgba(255, 251, 235, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* CSS-rotated full-screen landscape fallback when mobile browsers block orientation lock */
+.pubg-landscape-stage {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  width: 100dvh !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+/* Compact mobile landscape tuning (physical OR rotated PUBG mode) */
+.pubg-landscape-stage .safe-hud-root {
+  padding-top: max(0.35rem, env(safe-area-inset-right));
+  padding-right: max(0.55rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.35rem, env(safe-area-inset-left));
+  padding-left: max(0.55rem, env(safe-area-inset-top));
+}
+.pubg-landscape-stage .hud-vitals-card {
+  padding: 0.4rem 0.6rem !important;
+  width: 204px !important;
+}
+.pubg-landscape-stage .hud-vitals-card .mb-2 {
+  margin-bottom: 0.25rem !important;
+}
+.pubg-landscape-stage .hud-vitals-card .mt-2 {
+  margin-top: 0.25rem !important;
+  padding-top: 0.25rem !important;
+}
+.pubg-landscape-stage .hud-minimap-canvas {
+  width: 70px !important;
+  height: 70px !important;
+}
+.pubg-landscape-stage .hud-top-actions {
+  gap: 0.22rem !important;
+  max-width: 58% !important;
+}
+.pubg-landscape-stage .hud-top-actions > button {
+  padding: 0.28rem 0.36rem !important;
+  font-size: 10px !important;
+}
+.pubg-landscape-stage .hud-top-actions > button > span {
+  display: none !important;
+}
+.pubg-landscape-stage .hud-center-wrap {
+  display: flex !important;
+}
+.pubg-landscape-stage .hud-center-subpill,
+.pubg-landscape-stage .hud-mobile-zone-pill {
+  display: none !important;
+}
+.pubg-landscape-stage .hud-bottom-stack {
+  gap: 0.2rem !important;
+  margin-bottom: 0 !important;
+  transform: scale(0.84);
+  transform-origin: bottom center;
+}
+.pubg-landscape-stage [data-joystick-zone="true"] {
+  width: 36% !important;
+  max-width: 220px !important;
+  height: 48% !important;
+  max-height: 210px !important;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .safe-hud-root {
+    padding-top: max(0.35rem, env(safe-area-inset-top));
+    padding-right: max(0.55rem, env(safe-area-inset-right));
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    padding-left: max(0.55rem, env(safe-area-inset-left));
+  }
+  .hud-vitals-card {
+    padding: 0.4rem 0.6rem !important;
+    width: 204px !important;
+  }
+  .hud-vitals-card .mb-2 {
+    margin-bottom: 0.25rem !important;
+  }
+  .hud-vitals-card .mt-2 {
+    margin-top: 0.25rem !important;
+    padding-top: 0.25rem !important;
+  }
+  .hud-minimap-canvas {
+    width: 70px !important;
+    height: 70px !important;
+  }
+  .hud-top-actions {
+    gap: 0.22rem !important;
+    max-width: 58vw !important;
+  }
+  .hud-top-actions > button {
+    padding: 0.28rem 0.36rem !important;
+    font-size: 10px !important;
+  }
+  .hud-top-actions > button > span {
+    display: none !important;
+  }
+  .hud-center-subpill {
+    display: none !important;
+  }
+  .hud-bottom-stack {
+    gap: 0.2rem !important;
+    margin-bottom: 0 !important;
+    transform: scale(0.84);
+    transform-origin: bottom center;
+  }
+}
+
+@keyframes combat-low-hp-pulse {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes combat-combo-pop {
+  0% {
+    transform: scale(1.22) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.combat-low-hp-vignette {
+  animation: combat-low-hp-pulse 1.5s ease-in-out infinite;
+}
+
+.combat-low-hp-vignette-critical {
+  animation: combat-low-hp-pulse 0.85s ease-in-out infinite;
+}
+
+.combat-combo-badge {
+  animation: combat-combo-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
