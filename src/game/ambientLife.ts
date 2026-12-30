@@ -116,16 +116,16 @@ export class AmbientLifeSystem {
     this.flutters.frustumCulled = false;
     this.group.add(this.flutters);
 
-    // Glowing fireflies / mana-wisps (additive)
-    this.fireflyGeo = new THREE.OctahedronGeometry(0.11, 0);
+    // Soft non-glittering ambient dust motes (kept hidden to avoid distracting additive sparkle glare)
+    this.fireflyGeo = new THREE.OctahedronGeometry(0.08, 0);
     this.fireflyMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.86,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.0,
       depthWrite: false,
     });
     this.fireflies = new THREE.InstancedMesh(this.fireflyGeo, this.fireflyMat, FIREFLY_COUNT);
+    this.fireflies.visible = false;
     this.fireflies.frustumCulled = false;
     this.group.add(this.fireflies);
 
@@ -255,37 +255,12 @@ export class AmbientLifeSystem {
       if (this.flutters.instanceColor) this.flutters.instanceColor.needsUpdate = true;
     }
 
-    // 3. Fireflies & bioluminescent mana-wisps (dusk/night — glowing gold, cyan, cherry-pink, or magma embers)
-    this.fireflies.visible = isDuskOrNight;
-    if (isDuskOrNight) {
-      const wispBiome = isCherry || biome === 'jungle' || isObsidian || isTundra;
-      for (let i = 0; i < FIREFLY_COUNT; i++) {
-        const s = this.fireflySeeds[i];
-        const a = s.ang + timeSec * (0.16 * s.speed);
-        const r = s.radius * 0.78;
-        const gx = playerX + Math.cos(a) * r + Math.sin(timeSec * 1.3 + s.phase) * 1.6;
-        const gz = playerZ + Math.sin(a) * r + Math.cos(timeSec * 1.1 + s.phase) * 1.6;
-        const gy = playerY + 0.9 + Math.sin(timeSec * 1.7 + s.phase * 2) * 0.9 + (s.mix * 2.2);
-        const pulse = 0.45 + Math.pow(0.5 + 0.5 * Math.sin(timeSec * 3.1 + s.phase * 3.7), 2) * 1.05;
-        _dummy.position.set(gx, gy, gz);
-        _dummy.rotation.set(0, timeSec + s.phase, 0);
-        _dummy.scale.setScalar(s.scale * pulse * (isNight ? 1.18 : 0.84));
-        _dummy.updateMatrix();
-        this.fireflies.setMatrixAt(i, _dummy.matrix);
-        _tint.copy(
-          isObsidian
-            ? _emberOrange
-            : isCherry && s.mix > 0.45
-              ? _wispSakura
-              : wispBiome || s.mix > 0.65
-                ? _wispCyan
-                : _fireflyWarm,
-        );
-        this.fireflies.setColorAt(i, _tint);
-      }
-      this.fireflies.instanceMatrix.needsUpdate = true;
-      if (this.fireflies.instanceColor) this.fireflies.instanceColor.needsUpdate = true;
-    }
+    // 3. Fireflies & bioluminescent mana-wisps disabled to prevent distracting glittering around the player
+    this.fireflies.visible = false;
+    void isDuskOrNight;
+    void isNight;
+    void isObsidian;
+    void isTundra;
 
     // 4. Rising smoke columns for closest active campfires & house chimneys
     this.nearAnchors.length = 0;

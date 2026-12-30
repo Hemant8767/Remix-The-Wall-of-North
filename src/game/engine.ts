@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { gameAudio, type TerrainSurface } from './audio';
 import { COMBAT_HOLD_SECONDS, resolveMusicTrack } from './audioDirector';
 import {
@@ -961,7 +960,6 @@ export class NorthWallEngine {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private envMapTex: THREE.Texture | null = null;
   private textures: ProceduralTextureSet | null = null;
   private isSoftwareGl = false;
 
@@ -1712,9 +1710,9 @@ export class NorthWallEngine {
       440,
     );
 
-    this.hemiLight = new THREE.HemisphereLight(0xc2e7ff, 0x456b17, 0.95);
-    this.sunLight = new THREE.DirectionalLight(0xfff5db, 1.55);
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.45);
+    this.hemiLight = new THREE.HemisphereLight(0xc2e7ff, 0x456b17, 0.62);
+    this.sunLight = new THREE.DirectionalLight(0xfff5db, 1.05);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.15);
   }
 
   public init(): void {
@@ -1745,7 +1743,7 @@ export class NorthWallEngine {
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 0.85;
     this.perfDistScale = this.isTouchDevice ? 0.72 : 1.0;
     this.visualFx.setMaxParticles(this.isTouchDevice || this.isSoftwareGl ? 64 : 120);
     renderer.setPixelRatio(
@@ -1766,12 +1764,8 @@ export class NorthWallEngine {
       this.contextListenersBound = true;
     }
 
-    if (!this.isTouchDevice && !this.isSoftwareGl) {
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      this.envMapTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environment = this.envMapTex;
-      pmremGenerator.dispose();
-    }
+    // Deliberately skip RoomEnvironment so outdoor terrain, stone, wood, foliage, and cloth stay matte without studio glare
+    this.scene.environment = null;
 
     const maxAniso = this.isTouchDevice ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
     this.textures = createProceduralTextures(maxAniso);
@@ -2205,19 +2199,19 @@ export class NorthWallEngine {
 
     if (this.locationMode === 'interior') {
       this.scene.background = new THREE.Color(0x3b2f26);
-      this.scene.fog = new THREE.Fog(0x3b2f26, 26, 75);
+      this.scene.fog = null;
       this.sunLight.color.setHex(0xffe7c2);
-      this.sunLight.intensity = 1.65;
+      this.sunLight.intensity = 1.22;
       this.hemiLight.color.setHex(0xfef3c7);
       this.hemiLight.groundColor.setHex(0x78350f);
-      this.hemiLight.intensity = 1.28;
+      this.hemiLight.intensity = 0.88;
       this.rimLight.color.setHex(0xfbbf24);
-      this.rimLight.intensity = 0.65;
+      this.rimLight.intensity = 0.24;
       return;
     }
     if (this.locationMode === 'cave') {
       this.scene.background = new THREE.Color(0x05060b);
-      this.scene.fog = new THREE.Fog(0x090d16, 12, 46);
+      this.scene.fog = null;
       this.sunLight.color.setHex(0x64748b);
       this.sunLight.intensity = 0.22;
       this.hemiLight.color.setHex(0x334155);
@@ -2231,28 +2225,27 @@ export class NorthWallEngine {
     if (this.locationMode === 'dungeon' && this.activeDungeon) {
       const meta = DUNGEON_META[this.activeDungeon.rank];
       this.scene.background = new THREE.Color(0x070913);
-      this.scene.fog = new THREE.Fog(0x0b1022, 18, 62);
+      this.scene.fog = null;
       this.sunLight.color.setHex(meta.colorHex);
-      this.sunLight.intensity = 1.15;
+      this.sunLight.intensity = 0.95;
       this.hemiLight.color.setHex(meta.colorHex);
       this.hemiLight.groundColor.setHex(0x0f172a);
-      this.hemiLight.intensity = 0.85;
+      this.hemiLight.intensity = 0.68;
       this.rimLight.color.setHex(meta.accentHex);
-      this.rimLight.intensity = 0.65;
+      this.rimLight.intensity = 0.32;
       return;
     }
 
-    const envFill = this.scene.environment ? 1.0 : 1.58;
     const p = ATMO_PRESETS[idx % ATMO_PRESETS.length];
     this.scene.background = new THREE.Color(p.sky);
-    this.scene.fog = new THREE.Fog(p.fog, p.fogNear, p.fogFar);
+    this.scene.fog = null;
     this.sunLight.color.setHex(p.sunColor);
     this.sunLight.intensity = p.sunIntensity;
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity * envFill;
+    this.hemiLight.intensity = p.hemiIntensity;
     this.rimLight.color.setHex(p.rimColor);
-    this.rimLight.intensity = p.rimIntensity * (this.scene.environment ? 1.0 : 1.45);
+    this.rimLight.intensity = p.rimIntensity;
     this.syncDynamicLanterns(idx);
     this.applyActiveWeatherToScene();
   }
@@ -2288,22 +2281,8 @@ export class NorthWallEngine {
 
     const flashBoost = this.activeWeather.kind === 'thunderstorm' ? this.thunderFlashTimer : 0;
 
-    if (this.scene.fog instanceof THREE.Fog) {
-      _weatherTargetFog.setHex(this.activeWeather.fogTintHex);
-      this.scene.fog.color.copy(_weatherBaseFog).lerp(_weatherTargetFog, this.activeWeather.skyBlend);
-      if (flashBoost > 0) {
-        _weatherTargetFog.setHex(0xe2e8f0);
-        this.scene.fog.color.lerp(_weatherTargetFog, Math.min(0.45, flashBoost * 0.45));
-      }
-      const maxFogFar = Math.min(this.activeWeather.fogFar, CHUNK_SIZE * 1.48) * this.perfDistScale;
-      const clampedFogFar = Math.max(48, maxFogFar);
-      const clampedFogNear = Math.min(
-        this.activeWeather.fogNear * this.perfDistScale,
-        clampedFogFar * 0.42,
-      );
-      this.scene.fog.near = Math.max(12, clampedFogNear);
-      this.scene.fog.far = clampedFogFar;
-    }
+    // Keep atmospheric fog disabled above water for crisp, clear visibility
+    this.scene.fog = null;
     if (this.scene.background instanceof THREE.Color) {
       _weatherBaseSky.setHex(p.sky);
       _weatherTargetSky.setHex(this.activeWeather.skyTintHex);
@@ -2313,20 +2292,15 @@ export class NorthWallEngine {
         this.scene.background.lerp(_weatherTargetSky, Math.min(0.55, flashBoost * 0.55));
       }
     }
-    const envFill = this.scene.environment ? 1.0 : 1.58;
-    this.sunLight.intensity = p.sunIntensity * this.activeWeather.sunScale + flashBoost * 1.45;
-    this.hemiLight.intensity = (p.hemiIntensity * (0.68 + 0.32 * this.activeWeather.sunScale) + flashBoost * 0.55) * envFill;
-    this.rimLight.intensity = (p.rimIntensity * (0.72 + 0.28 * this.activeWeather.sunScale) + flashBoost * 0.45) * (this.scene.environment ? 1.0 : 1.45);
+    this.sunLight.intensity = p.sunIntensity * this.activeWeather.sunScale + flashBoost * 0.9;
+    this.hemiLight.intensity = p.hemiIntensity * (0.68 + 0.32 * this.activeWeather.sunScale) + flashBoost * 0.35;
+    this.rimLight.intensity = p.rimIntensity * (0.72 + 0.28 * this.activeWeather.sunScale) + flashBoost * 0.22;
 
     if (this.isCameraUnderwater) {
       const camSubmergeDepth = Math.max(0, WATER_LEVEL - this.camera.position.y);
       const depthFrac = Math.min(1, camSubmergeDepth / 22);
-      if (this.scene.fog instanceof THREE.Fog) {
-        _weatherTargetFog.copy(_underwaterFogColor).lerp(_underwaterDeepFogColor, depthFrac);
-        this.scene.fog.color.lerp(_weatherTargetFog, 0.9);
-        this.scene.fog.near = 2.2 - depthFrac * 1.3;
-        this.scene.fog.far = 36 - depthFrac * 22;
-      }
+      _weatherTargetFog.copy(_underwaterFogColor).lerp(_underwaterDeepFogColor, depthFrac);
+      this.scene.fog = new THREE.Fog(_weatherTargetFog.getHex(), 2.2 - depthFrac * 1.3, 36 - depthFrac * 22);
       if (this.scene.background instanceof THREE.Color) {
         _weatherTargetSky.copy(_underwaterSkyColor).lerp(_underwaterDeepSkyColor, depthFrac);
         this.scene.background.lerp(_weatherTargetSky, 0.9);
@@ -2339,12 +2313,6 @@ export class NorthWallEngine {
       const col = this.getColumnInfo(bx, bz);
       const depthLayers = Math.max(0, col.surfaceTopBy - this.getPlayerBlockY());
       const undergroundBlend = Math.min(1, Math.max(0.35, (depthLayers - 1) / 8));
-      if (this.scene.fog instanceof THREE.Fog) {
-        _weatherTargetFog.setHex(0x111827);
-        this.scene.fog.color.lerp(_weatherTargetFog, undergroundBlend * 0.88);
-        this.scene.fog.near = THREE.MathUtils.lerp(this.scene.fog.near, 10, undergroundBlend);
-        this.scene.fog.far = THREE.MathUtils.lerp(this.scene.fog.far, 48, undergroundBlend);
-      }
       if (this.scene.background instanceof THREE.Color) {
         _weatherTargetSky.setHex(0x0b101b);
         this.scene.background.lerp(_weatherTargetSky, undergroundBlend * 0.9);
@@ -2360,11 +2328,14 @@ export class NorthWallEngine {
         wu.uFogColor.value.copy(this.scene.fog.color);
         wu.uFogNear.value = this.scene.fog.near;
         wu.uFogFar.value = this.scene.fog.far;
+      } else {
+        wu.uFogNear.value = 10000.0;
+        wu.uFogFar.value = 20000.0;
       }
       if (this.scene.background instanceof THREE.Color) {
         wu.uSkyColor.value.copy(this.scene.background);
       }
-      wu.uSunColor.value.copy(this.sunLight.color).multiplyScalar(Math.min(1.3, 0.65 + this.sunLight.intensity * 0.35));
+      wu.uSunColor.value.copy(this.sunLight.color).multiplyScalar(Math.min(0.65, 0.35 + this.sunLight.intensity * 0.2));
       wu.uSunDir.value.copy(this.sunLight.position).normalize();
       wu.uWindStrength.value = Math.max(0.35, Math.min(2.2, 0.55 + this.activeWeather.windSpeed * 0.65));
     }
@@ -3160,11 +3131,11 @@ vTriWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`,
           ? `  vec4 triColor = topSample * triW.y;
   if ( triW.x > 0.05 ) {
     vec4 rx = texture2D( uRockDetailMap, vTriWorldPos.zy * uRockScale );
-    triColor += clamp( rx * 1.38 + 0.14, 0.0, 1.0 ) * triW.x;
+    triColor += clamp( rx * 1.06 + 0.04, 0.0, 1.0 ) * triW.x;
   }
   if ( triW.z > 0.05 ) {
     vec4 rz = texture2D( uRockDetailMap, vTriWorldPos.xy * uRockScale );
-    triColor += clamp( rz * 1.38 + 0.14, 0.0, 1.0 ) * triW.z;
+    triColor += clamp( rz * 1.06 + 0.04, 0.0, 1.0 ) * triW.z;
   }`
           : `  vec4 triColor = topSample;`;
 
@@ -3194,16 +3165,14 @@ ${slopeSamplesGlsl}
   // Centered around neutral terrain linear luminance (~0.72) so biome & season colors stay rich and balanced
   vec3 detailBoost = clamp( ( triColor.rgb - 0.72 ) * 1.15 + 0.96, 0.66, 1.14 );
   if ( snowSurfaceMask > 0.01 ) {
-    // High-frequency snow micro-noise + anisotropic wind-drift bands + cool lee-slope shadow
-    vec2 sCell = vTriWorldPos.xz * 3.1;
-    float sMicro = fract( sin( dot( floor( sCell * 2.4 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+    // Smooth wind-drift snow bands + cool lee-slope shadow (no glittering pixel noise)
     float driftCoord = vTriWorldPos.x * 0.17 + vTriWorldPos.z * 0.14;
     float driftRipple = sin( driftCoord * 1.35 + sin( vTriWorldPos.z * 0.11 - vTriWorldPos.x * 0.08 ) * 1.6 ) * 0.5 + 0.5;
     float leeShade = clamp( 1.0 - max( 0.0, dot( normalize( vTriWorldNormal ), normalize( vec3( 0.502, 0.781, 0.39 ) ) ) ), 0.0, 1.0 );
     float slopeCrest = clamp( 1.0 - abs( vTriWorldNormal.y ), 0.0, 1.0 );
-    vec3 snowShade = mix( vec3( 0.86, 0.91, 0.97 ), vec3( 1.0, 1.0, 1.01 ), driftRipple * 0.68 + sMicro * 0.32 );
-    snowShade *= mix( 1.0, 0.78, clamp( leeShade * 0.85 + slopeCrest * 0.35, 0.0, 1.0 ) );
-    vec3 snowBoost = clamp( detailBoost * 0.55 + 0.43, 0.78, 1.0 ) * snowShade;
+    vec3 snowShade = mix( vec3( 0.76, 0.81, 0.87 ), vec3( 0.88, 0.90, 0.93 ), driftRipple * 0.7 );
+    snowShade *= mix( 1.0, 0.8, clamp( leeShade * 0.85 + slopeCrest * 0.35, 0.0, 1.0 ) );
+    vec3 snowBoost = clamp( detailBoost * 0.48 + 0.4, 0.7, 0.92 ) * snowShade;
     detailBoost = mix( detailBoost, snowBoost, snowSurfaceMask );
   }
   diffuseColor.rgb *= detailBoost;
@@ -3214,7 +3183,7 @@ ${slopeSamplesGlsl}
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
 float slopeRockMask = clamp( 1.0 - abs( vTriWorldNormal.y ), 0.0, 1.0 );
-roughnessFactor = clamp( roughnessFactor + ( 0.86 - triLumDetail ) * 0.3 - slopeRockMask * 0.08 + snowSurfaceMask * 0.06, 0.62, 0.99 );`,
+roughnessFactor = clamp( roughnessFactor + ( 0.86 - triLumDetail ) * 0.3 - slopeRockMask * 0.04 + snowSurfaceMask * 0.06, 0.84, 0.99 );`,
           );
       };
       mat.customProgramCacheKey = () =>
@@ -3229,11 +3198,11 @@ roughnessFactor = clamp( roughnessFactor + ( 0.86 - triLumDetail ) * 0.3 - slope
           new THREE.MeshStandardMaterial({
             map: this.textures?.villageGround,
             bumpMap: useHeavyPbr ? this.textures?.groundBump : null,
-            bumpScale: 0.14,
+            bumpScale: 0.04,
             roughnessMap: useHeavyPbr ? this.textures?.groundRoughness : null,
             vertexColors: true,
-            roughness: 0.93,
-            metalness: 0.03,
+            roughness: 0.98,
+            metalness: 0.0,
           }),
           this.textures?.rockAlbedo,
           true,
@@ -3245,11 +3214,11 @@ roughnessFactor = clamp( roughnessFactor + ( 0.86 - triLumDetail ) * 0.3 - slope
           new THREE.MeshStandardMaterial({
             map: this.textures?.highlandGround,
             bumpMap: useHeavyPbr ? this.textures?.groundBump : null,
-            bumpScale: 0.18,
+            bumpScale: 0.05,
             roughnessMap: useHeavyPbr ? this.textures?.groundRoughness : null,
             vertexColors: true,
-            roughness: 0.93,
-            metalness: 0.03,
+            roughness: 0.98,
+            metalness: 0.0,
           }),
           this.textures?.rockAlbedo,
           false,
@@ -3267,8 +3236,8 @@ roughnessFactor = clamp( roughnessFactor + ( 0.86 - triLumDetail ) * 0.3 - slope
             uSunColor: { value: new THREE.Color(0xfffbeb) },
             uSunDir: { value: new THREE.Vector3(0.45, 0.75, 0.45).normalize() },
             uFogColor: { value: new THREE.Color(0xcbd5e1) },
-            uFogNear: { value: 45.0 },
-            uFogFar: { value: 210.0 },
+            uFogNear: { value: 10000.0 },
+            uFogFar: { value: 20000.0 },
             uOriginOffset: { value: new THREE.Vector2(0, 0) },
           },
           vertexShader: `
@@ -3348,12 +3317,7 @@ void main() {
   float foam = clamp(edgeLine + foamBand * smoothstep(0.4, 0.82, foamRipple) * 0.68, 0.0, 1.0);
   baseCol = mix(baseCol, vec3(0.92, 0.97, 1.0), foam * 0.82);
 
-  baseCol = mix(baseCol, uSkyColor * 0.95 + vec3(0.08, 0.12, 0.16), fresnel * 0.44);
-  vec3 L = normalize(uSunDir);
-  vec3 H = normalize(L + V);
-  float spec = pow(max(dot(N, H), 0.0001), 64.0);
-  float glint = smoothstep(0.45, 0.92, spec) * 0.85 + spec * 0.35;
-  baseCol += uSunColor * glint;
+  baseCol = mix(baseCol, uSkyColor * 0.85 + vec3(0.03, 0.05, 0.08), fresnel * 0.22);
 
   float alpha = clamp(mix(0.56, 0.88, smoothstep(0.2, 9.5, vDepth)) + foam * 0.28 + fresnel * 0.1, 0.45, 0.94);
   float fogFactor = smoothstep(uFogNear, max(uFogNear + 1.0, uFogFar), vFogDepth);
@@ -3370,14 +3334,14 @@ void main() {
         new THREE.MeshStandardMaterial({
           map: this.textures?.rockAlbedo,
           bumpMap: useHeavyPbr ? this.textures?.rockBump : null,
-          bumpScale: 0.16,
-          color: 0xb0b5ba,
-          roughness: 0.9,
-          metalness: 0.04,
+          bumpScale: 0.05,
+          color: 0xa3a8ad,
+          roughness: 0.97,
+          metalness: 0.0,
         }),
       ),
-      herbLeafMat: tag(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 })),
-      herbBloomMat: tag(new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x881337, emissiveIntensity: 0.3 })),
+      herbLeafMat: tag(new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.88 })),
+      herbBloomMat: tag(new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.85 })),
       herbStemGeo: tag(new THREE.ConeGeometry(0.18, 0.55, 5)),
       herbFlowerGeo: tag(new THREE.SphereGeometry(0.11, 6, 6)),
       soilMat: tag(
@@ -5135,7 +5099,7 @@ void main() {
       const unlocked = this.unlockedWaystones.has(ws.id) || ws.defaultUnlocked;
       rig.glowMat.color.setHex(unlocked ? 0x5eead4 : 0xfbbf24);
       rig.glowMat.emissive.setHex(unlocked ? 0x0d9488 : 0x78350f);
-      rig.glowMat.emissiveIntensity = unlocked ? 1.55 : 0.72;
+      rig.glowMat.emissiveIntensity = unlocked ? 0.52 : 0.24;
       group.add(rig.group);
       this.addCircleCollider(this.overworldColliders, chunkKey, ws.x, ws.z, 1.55);
       this.waystoneShrines.push({ ...ws, chunkKey, rig });
@@ -5320,7 +5284,7 @@ void main() {
             const unlocked = this.unlockedWaystones.has(wsDef.id) || wsDef.defaultUnlocked;
             sRig.glowMat.color.setHex(unlocked ? 0x5eead4 : 0xfbbf24);
             sRig.glowMat.emissive.setHex(unlocked ? 0x0d9488 : 0x78350f);
-            sRig.glowMat.emissiveIntensity = unlocked ? 1.55 : 0.72;
+            sRig.glowMat.emissiveIntensity = unlocked ? 0.52 : 0.24;
             group.add(sRig.group);
             this.addCircleCollider(this.overworldColliders, chunkKey, placement.shrineX, placement.shrineZ, 1.45);
             this.waystoneShrines.push({ ...wsDef, chunkKey, rig: sRig });
@@ -5692,12 +5656,13 @@ void main() {
 
   private syncDynamicLanterns(atmoIndex: number): void {
     const atm = resolveLanternAtmosphere(atmoIndex);
+    const lanternIntensity = atm.on ? atm.emissiveIntensity * 0.45 : 0.04;
     if (this.dynamicLanternMat) {
-      this.dynamicLanternMat.emissiveIntensity = atm.emissiveIntensity;
+      this.dynamicLanternMat.emissiveIntensity = lanternIntensity;
     }
-    setSharedWorldLanternIntensity(atm.emissiveIntensity);
-    const windowGlow = atmoIndex === 2 ? 1.85 : atmoIndex === 1 ? 1.25 : 0.24;
-    setSharedBuildingGlowIntensity(windowGlow, atm.emissiveIntensity);
+    setSharedWorldLanternIntensity(lanternIntensity);
+    const windowGlow = atmoIndex === 2 ? 0.65 : atmoIndex === 1 ? 0.42 : 0.08;
+    setSharedBuildingGlowIntensity(windowGlow, lanternIntensity);
   }
 
   private ensureBiomePropAssets() {
@@ -5707,17 +5672,17 @@ void main() {
       return obj;
     };
     this.biomePropAssets = {
-      basaltMat: mark(new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.88, metalness: 0.14 })),
-      magmaMat: mark(new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 1.55, roughness: 0.25 })),
-      blackFlagMat: mark(new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.72, side: THREE.DoubleSide })),
-      iceMat: mark(new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x0284c7, emissiveIntensity: 0.68, roughness: 0.18, metalness: 0.22 })),
-      snowDriftMat: mark(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 })),
-      runeCyanMat: mark(new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x38bdf8, emissiveIntensity: 1.45, roughness: 0.2 })),
-      toriiMat: mark(new THREE.MeshStandardMaterial({ color: 0xc8332b, roughness: 0.62, metalness: 0.08 })),
-      mossStoneMat: mark(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 })),
-      manaBlossomMat: mark(new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0xf472b6, emissiveIntensity: 1.1, roughness: 0.35 })),
-      manaTealMat: mark(new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 1.1, roughness: 0.35 })),
-      sandMonolithMat: mark(new THREE.MeshStandardMaterial({ color: 0xd6b17a, roughness: 0.88 })),
+      basaltMat: mark(new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.94, metalness: 0.0 })),
+      magmaMat: mark(new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xb91c1c, emissiveIntensity: 0.42, roughness: 0.85 })),
+      blackFlagMat: mark(new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.86, side: THREE.DoubleSide })),
+      iceMat: mark(new THREE.MeshStandardMaterial({ color: 0x7aaed6, emissive: 0x075985, emissiveIntensity: 0.1, roughness: 0.72, metalness: 0.0 })),
+      snowDriftMat: mark(new THREE.MeshStandardMaterial({ color: 0xd4dde6, roughness: 0.96 })),
+      runeCyanMat: mark(new THREE.MeshStandardMaterial({ color: 0x4ba3bd, emissive: 0x0e7490, emissiveIntensity: 0.22, roughness: 0.8 })),
+      toriiMat: mark(new THREE.MeshStandardMaterial({ color: 0xb03028, roughness: 0.82, metalness: 0.0 })),
+      mossStoneMat: mark(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.94 })),
+      manaBlossomMat: mark(new THREE.MeshStandardMaterial({ color: 0xd88eb1, emissive: 0x9d174d, emissiveIntensity: 0.14, roughness: 0.85 })),
+      manaTealMat: mark(new THREE.MeshStandardMaterial({ color: 0x4aa89a, emissive: 0x115e59, emissiveIntensity: 0.14, roughness: 0.85 })),
+      sandMonolithMat: mark(new THREE.MeshStandardMaterial({ color: 0xc29e6c, roughness: 0.95 })),
       basaltGeo: mark(new THREE.CylinderGeometry(0.42, 0.56, 3.6, 6)),
       crystalGeo: mark(new THREE.OctahedronGeometry(0.48, 0)),
       poleGeo: mark(new THREE.CylinderGeometry(0.06, 0.08, 3.8, 6)),
@@ -5885,10 +5850,10 @@ void main() {
     this.ambientPoiAssets = {
       stoneMat: mark(new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 })),
       woodMat: mark(new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 })),
-      ironMat: mark(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.72 })),
-      flameMat: mark(new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xf97316, emissiveIntensity: 1.85, roughness: 0.3 })),
-      mossMat: mark(new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.92 })),
-      chestGoldMat: mark(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, metalness: 0.65 })),
+      ironMat: mark(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.74, metalness: 0.22 })),
+      flameMat: mark(new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.72, roughness: 0.82 })),
+      mossMat: mark(new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.94 })),
+      chestGoldMat: mark(new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7, metalness: 0.26 })),
       stoneGeo: mark(new THREE.DodecahedronGeometry(0.28, 0)),
       logGeo: mark(new THREE.CylinderGeometry(0.09, 0.11, 1.35, 6)),
       flameGeo: mark(new THREE.ConeGeometry(0.32, 0.82, 6)),
@@ -5900,9 +5865,9 @@ void main() {
       cartBedGeo: mark(new THREE.BoxGeometry(1.9, 0.35, 2.8)),
       wheelGeo: mark(new THREE.CylinderGeometry(0.68, 0.68, 0.18, 10)),
       glowRingGeo: mark(new THREE.RingGeometry(0.55, 0.92, 16)),
-      glowCyanMat: mark(new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })),
-      glowGoldMat: mark(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })),
-      glowSkyMat: mark(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })),
+      glowCyanMat: mark(new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })),
+      glowGoldMat: mark(new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })),
+      glowSkyMat: mark(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })),
       crateGeo: mark(new THREE.BoxGeometry(0.92, 0.72, 0.92)),
       postGeo: mark(new THREE.CylinderGeometry(0.11, 0.15, 3.6, 6)),
       armGeo: mark(new THREE.BoxGeometry(0.1, 0.1, 0.72)),
@@ -10820,7 +10785,7 @@ void main() {
       this.state.hunger = Math.max(this.state.hunger, Math.round(this.state.maxHunger * 0.65));
       ws.rig.glowMat.color.setHex(0x5eead4);
       ws.rig.glowMat.emissive.setHex(0x0d9488);
-      ws.rig.glowMat.emissiveIntensity = 1.65;
+      ws.rig.glowMat.emissiveIntensity = 0.62;
       this.visualFx.spawnHealBurst(ws.x, ws.rig.group.position.y + 1.8, ws.z, 0);
       gameAudio.playHeal();
       this.saveProgress(true);
@@ -14003,18 +13968,7 @@ void main() {
           isNight: atmoIdx === 2,
           smokeAnchors: this.smokeAnchors,
         });
-        for (let i = 0; i < this.cacheGlints.length; i++) {
-          const cg = this.cacheGlints[i];
-          cg.cooldown -= ambDt;
-          if (cg.cooldown <= 0) {
-            cg.cooldown = 0.85;
-            const dx = cg.x - this.player.x;
-            const dz = cg.z - this.player.z;
-            if (dx * dx + dz * dz <= 32 * 32) {
-              this.visualFx.spawnBurstParticles(cg.x, cg.y, cg.z, cg.colorHex, 0xfef9c3, 2, 'heal', 0.48);
-            }
-          }
-        }
+        // Ambient glittering cache sparkle bursts disabled to keep surroundings calm and glare-free
         this.ambientAudioTimer -= ambDt;
         if (this.ambientAudioTimer <= 0) {
           const decision = resolveBiomeAmbientAudioCue({
@@ -14130,7 +14084,7 @@ void main() {
         if (Math.abs(hc.x - this.player.x) > 220 || Math.abs(hc.z - this.player.z) > 220) continue;
         hc.rig.beaconPivot.rotation.y += dt * 0.58;
         hc.rig.beaconMat.opacity = isNightAtmo ? 0.42 : isDuskOrNightAtmo ? 0.3 : 0.18;
-        hc.rig.lanternMat.emissiveIntensity = isNightAtmo ? 2.5 : isDuskOrNightAtmo ? 1.95 : 1.25;
+        hc.rig.lanternMat.emissiveIntensity = isNightAtmo ? 1.25 : isDuskOrNightAtmo ? 0.9 : 0.2;
         hc.rig.craneArmPivot.rotation.y = Math.sin(nowSec * 0.42 + hc.phase) * 0.22;
         for (let fi = 0; fi < hc.rig.flags.length; fi++) {
           hc.rig.flags[fi].rotation.y = Math.sin(nowSec * 3.4 + hc.phase + fi * 1.1) * 0.24;
@@ -14209,7 +14163,7 @@ void main() {
           v.flagMesh.rotation.y = Math.PI * 0.5 + Math.sin(nowSec * 3.8 + i) * 0.18;
         }
         if (v.lanternMat) {
-          v.lanternMat.emissiveIntensity = isNightAtmo ? 2.3 : 1.15;
+          v.lanternMat.emissiveIntensity = isNightAtmo ? 1.15 : 0.18;
         }
         if (v.crewGroup) {
           const crewVisible = dx < 85 && dz < 85;
@@ -16717,7 +16671,6 @@ void main() {
     this.neededChunkKeys.clear();
     this.worldGenClient.dispose();
     disposeObjectTree(this.scene);
-    this.envMapTex?.dispose();
     this.textures?.dispose();
     this.renderer?.dispose();
     this.renderer = null;

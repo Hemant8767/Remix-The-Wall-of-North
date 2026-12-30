@@ -71,8 +71,8 @@ function getSharedBuildingWindowMat(): THREE.MeshStandardMaterial {
     _sharedBuildingWindowMat = new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.42,
-      roughness: 0.2,
+      emissiveIntensity: 0.35,
+      roughness: 0.72,
     });
     _sharedBuildingWindowMat.userData.shared = true;
     _sharedBuildingWindowMat.userData.dynamicLantern = true;
@@ -85,8 +85,8 @@ function getSharedBuildingLanternMat(): THREE.MeshStandardMaterial {
     _sharedBuildingLanternMat = new THREE.MeshStandardMaterial({
       color: 0xfef9c3,
       emissive: 0xf97316,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
+      emissiveIntensity: 0.55,
+      roughness: 0.72,
     });
     _sharedBuildingLanternMat.userData.shared = true;
     _sharedBuildingLanternMat.userData.dynamicLantern = true;
@@ -543,15 +543,15 @@ export function createHumanoidRig({
   bodyGroup.position.y = 0.24; // resting center of torso at y = 0.96
   pelvisGroup.add(bodyGroup);
 
-  const tunicMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.76, metalness: 0.08 });
+  const tunicMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.86, metalness: 0.0 });
   const armorTrimMat = new THREE.MeshStandardMaterial({
     color: manhwaHero ? 0x64748b : hasSword ? 0x94a3b8 : 0x78350f,
-    roughness: hasSword || manhwaHero ? 0.26 : 0.65,
-    metalness: hasSword || manhwaHero ? 0.8 : 0.12,
+    roughness: hasSword || manhwaHero ? 0.52 : 0.74,
+    metalness: hasSword || manhwaHero ? 0.4 : 0.08,
   });
-  const leatherStrapMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.78, metalness: 0.1 });
-  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.66, metalness: 0.05 });
-  const crimsonDarkMat = new THREE.MeshStandardMaterial({ color: 0x881337, roughness: 0.72, metalness: 0.04 });
+  const leatherStrapMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.88, metalness: 0.0 });
+  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.84, metalness: 0.0 });
+  const crimsonDarkMat = new THREE.MeshStandardMaterial({ color: 0x881337, roughness: 0.88, metalness: 0.0 });
 
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.74, 0.34), tunicMat);
   torso.castShadow = castShadow;

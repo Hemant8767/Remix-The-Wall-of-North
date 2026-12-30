@@ -525,12 +525,8 @@ export class WeatherFxManager {
     const targetPetal = biome === 'cherry_blossom' ? 1 : 0;
     const targetBreeze = kind === 'breeze' ? Math.max(0.45, intensity) : 0;
     const isJungleMist = biome === 'jungle' && (kind === 'overcast' || kind === 'rain' || kind === 'thunderstorm' || kind === 'breeze');
-    const targetHaze =
-      targetSnow > 0 || targetRain > 0 || targetSand > 0
-        ? activeStrength
-        : isJungleMist
-          ? 0.45
-          : 0;
+    // Disable foggy atmospheric mist/haze billboards for crisp, clear visibility
+    const targetHaze = 0;
 
     // Smooth 15-30s exponential particle crossfade so precipitation never pops instantaneously
     const fadeBlend = snap ? 1 : 1 - Math.exp(-0.15 * Math.max(0.001, dt));
@@ -538,7 +534,7 @@ export class WeatherFxManager {
     this.snowPresence += (targetSnow - this.snowPresence) * fadeBlend;
     this.rainPresence += (targetRain - this.rainPresence) * fadeBlend;
     this.sandPresence += (targetSand - this.sandPresence) * fadeBlend;
-    this.hazePresence += (targetHaze - this.hazePresence) * fadeBlend;
+    this.hazePresence = targetHaze;
     this.petalPresence += (targetPetal - this.petalPresence) * ambientBlend;
     this.breezePresence += (targetBreeze - this.breezePresence) * fadeBlend;
 
