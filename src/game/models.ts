@@ -508,6 +508,7 @@ export interface HumanoidOptions {
   hasCape?: boolean;
   hasSword?: boolean;
   hasStaff?: boolean;
+  skipDefaultWeapon?: boolean;
   manhwaHero?: boolean;
   markerColor?: number | null;
   castShadow?: boolean;
@@ -523,6 +524,7 @@ export function createHumanoidRig({
   hasCape = false,
   hasSword = false,
   hasStaff = false,
+  skipDefaultWeapon = false,
   manhwaHero = false,
   markerColor = null,
   castShadow = true,
@@ -679,10 +681,10 @@ export function createHumanoidRig({
     bodyGroup.add(capePivot);
   }
 
-  // Explicit back-carry socket (hilt up over right shoulder, blade sweeping diagonally down-left, Z=-0.38 clears cape/pauldrons)
+  // Explicit back-carry socket (hilt up over right shoulder, blade sweeping diagonally down-left, Z=-0.40 clears cape)
   const swordBackSocket = new THREE.Group();
   swordBackSocket.name = 'swordBackSocket';
-  swordBackSocket.position.set(-0.02, 0.14, -0.38);
+  swordBackSocket.position.set(-0.02, 0.14, -0.4);
   swordBackSocket.rotation.order = 'YXZ';
   swordBackSocket.rotation.set(0.08, 0.18, 0.62);
 
@@ -887,7 +889,7 @@ export function createHumanoidRig({
   rightHandMount.add(swordHandSocket);
 
   let weaponGroup: THREE.Group | null = null;
-  if (hasSword && !manhwaHero) {
+  if (hasSword && !manhwaHero && !skipDefaultWeapon) {
     weaponGroup = new THREE.Group();
 
     const grip = new THREE.Mesh(

@@ -2465,13 +2465,14 @@ export class NorthWallEngine {
     const castShadow = this.shadowsEnabled();
 
     this.mokshRig = createHumanoidRig({
-      shirtColor: 0x1b2538,
+      shirtColor: 0x1e3a8a,
       pantsColor: 0x0f172a,
       skinColor: 0xe0ac69,
       hairColor: 0x181826,
       hasCape: true,
       hasSword: true,
-      manhwaHero: true,
+      skipDefaultWeapon: true,
+      manhwaHero: false,
       scale: 1.18,
       markerColor: 0xfbbf24,
       castShadow,
@@ -7876,7 +7877,7 @@ void main() {
     const activeRig = this.mokshRig;
     if (activeRig) {
       activeRig.root.position.set(this.player.x, playerY, this.player.z);
-      activeRig.root.rotation.y = this.player.yaw;
+      activeRig.root.rotation.set(0, this.player.yaw, 0);
     }
     this.renderWithOriginAndShake();
   }
@@ -15433,17 +15434,52 @@ void main() {
       this.perfPhaseFrameMs[3] += rawAiTotal;
     }
 
-    activeRig.root.rotation.y = this.player.yaw;
-    applyHumanoidPose(activeRig, playerPose);
+    activeRig.root.rotation.set(0, this.player.yaw, 0);
+    const isUprightGroundGait =
+      playerPose.gait === 'idle' || playerPose.gait === 'walk' || playerPose.gait === 'sprint';
+    const effectivePose = isUprightGroundGait
+      ? {
+          ...playerPose,
+          // Keep feet flush on terrain/selection ring (boots touch y = 0 at pelvisYOffset = 0)
+          pelvisYOffset:
+            playerPose.gait === 'idle' ? 0 : Math.max(0, playerPose.pelvisYOffset * 0.5),
+          pelvisYaw: playerPose.gait === 'idle' ? 0 : playerPose.pelvisYaw * 0.65,
+          pelvisRoll: 0,
+          torsoPitch: 0,
+          torsoYaw: playerPose.gait === 'idle' ? 0 : playerPose.torsoYaw * 0.45,
+          torsoRoll: 0,
+          headPitch: 0,
+          headYaw: playerPose.gait === 'idle' ? 0 : -playerPose.torsoYaw * 0.45,
+          headRoll: 0,
+          // Simple clamped backward cape trail (no sideways clipping into torso or sword)
+          capePitch: Math.max(
+            0.06,
+            Math.min(
+              0.24,
+              playerPose.gait === 'idle'
+                ? 0.08
+                : 0.1 +
+                    playerPose.walkBlend * 0.06 +
+                    playerPose.sprintBlend * 0.08 +
+                    Math.sin(this.playerLocomotion.stridePhase) * 0.015 * playerPose.walkBlend,
+            ),
+          ),
+          capeRoll: 0,
+          // Relaxed arm roll so shoulders pivot cleanly around local joints with no T-pose pop
+          leftShoulderRoll: 0.04,
+          rightShoulderRoll: -0.04,
+        }
+      : playerPose;
+    applyHumanoidPose(activeRig, effectivePose);
     const hasBackSword = Boolean(this.getEquippedSwordItemId());
-    const backSwordPose = computeBackSwordPose({
-      gait: playerPose.gait,
-      walkBlend: playerPose.walkBlend,
-      sprintBlend: playerPose.sprintBlend,
+    const rawBackSwordPose = computeBackSwordPose({
+      gait: effectivePose.gait,
+      walkBlend: effectivePose.walkBlend,
+      sprintBlend: effectivePose.sprintBlend,
       stridePhase: this.playerLocomotion.stridePhase,
-      smoothSpeed: playerPose.smoothSpeed,
-      turnBank: this.playerLocomotion.turnBank,
-      torsoPitch: playerPose.torsoPitch,
+      smoothSpeed: effectivePose.smoothSpeed,
+      turnBank: isUprightGroundGait ? 0 : this.playerLocomotion.turnBank,
+      torsoPitch: effectivePose.torsoPitch,
       isDrawn: isSwordDrawnNow,
       isWorking: isWorkingTool,
       isSwimming: waterStep.inSwimWater,
@@ -15452,6 +15488,17 @@ void main() {
       ),
       drawBlend: this.backSwordDrawBlend,
     });
+    const backSwordPose =
+      isUprightGroundGait && !rawBackSwordPose.visibleInHand
+        ? {
+            ...rawBackSwordPose,
+            posZ: Math.min(
+              rawBackSwordPose.posZ,
+              -0.4 - Math.max(0, effectivePose.capePitch - 0.08) * 0.4,
+            ),
+            rotX: Math.max(0.08, effectivePose.capePitch * 0.65),
+          }
+        : rawBackSwordPose;
     const backSocket = activeRig.swordBackSocket ?? activeRig.backWeaponMount;
     const backAnchor = activeRig.backWeaponAlign ?? backSocket;
     const handSocket = activeRig.swordHandSocket;
@@ -15485,7 +15532,6 @@ void main() {
     if (dodgeTilt > 0) {
       activeRig.bodyGroup.rotation.x += dodgeTilt;
     } else if (this.combatFeel.blockActive) {
-      activeRig.bodyGroup.rotation.x += 0.14;
       activeRig.leftArm.rotation.x = -0.95;
       activeRig.leftElbowPivot.rotation.x = -0.85;
       activeRig.rightArmPivot.rotation.x = -0.78;
